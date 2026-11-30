@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.3
+
+### Patch Changes
+
+- [#99](https://github.com/tenphi/harnesspm/pull/99) [`e8f6e85`](https://github.com/tenphi/harnesspm/commit/e8f6e8560146e156afd7db99b90672feddc2ab75) Thanks [@tenphi](https://github.com/tenphi)! - Telemetry: events from commands that Codex's model runs now carry the session, from `CODEX_SESSION_ID` (or `CODEX_THREAD_ID` on a Codex before 0.148), so Codex sessions can be counted like Claude Code ones.
+
 ## 0.18.2
 
 ### Patch Changes
