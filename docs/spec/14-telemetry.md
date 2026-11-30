@@ -65,7 +65,7 @@ Every event has these fields:
 | `harnesspm` | The harnesspm version. |
 | `caller` | `person`; `agent` when the agent's model ran it ([6.2](06-trust.md#62-trusting-a-package), rule 4); `hook` when the agent ran it through a hook or an MCP server; `ci` when `CI=true`. |
 | `agent` | `claude` or `codex`, when known. |
-| `session` | The agent's session ID, when known. For Claude Code it is `CLAUDE_CODE_SESSION_ID` as its commands see it, so a hook's event and a command's event agree; a hook falls back to the payload's `session_id` ([14.4](#144-agent-events)). |
+| `session` | The agent's session ID, when known. For Claude Code it is `CLAUDE_CODE_SESSION_ID` as its commands see it, so a hook's event and a command's event agree; a hook falls back to the payload's `session_id` ([14.4](#144-agent-events)). For Codex it is `CODEX_SESSION_ID`, the root session's ID that its subagents share, or `CODEX_THREAD_ID` from a Codex before 0.148 ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#codex)). |
 | `outside` | `true` when harnesspm runs from a folder outside the project, such as through `-C` ([10.1](10-cli.md#-c-dir)). Missing inside the project. Its `workspace` is `.`. `run`, `help` and `why` set it: the commands that `-C` serves. Agent events set it when the hook's `cwd` is outside the project, as in a session that started in a parent folder ([4.10](04-outputs.md#410-sessions-that-start-in-a-parent-folder)). It lets a handler tell an agent that works from another repository from a session inside the project whose hooks are missing. |
 | `worktree` | `true` when the event comes from a folder in a [worktree](01-overview.md#15-terms): the caller's folder, or the hook's `cwd` for agent events. Missing otherwise, also in a submodule. A desktop app session in a worktree runs the main checkout's hooks ([Claude Code docs](https://code.claude.com/docs/en/worktrees#what-worktrees-share-with-the-main-checkout)), so its events show where the work happens and where the hooks come from. harnesspm reads the `.git` file and never runs git for it. |
 
@@ -104,6 +104,8 @@ A hook MUST never make the agent wait. The hooks are asynchronous, and the comma
 3. It hands the events off as in [14.3](#143-sending), and exits `0` at once without printing.
 
 The session of an event is the one Claude Code's commands see in `CLAUDE_CODE_SESSION_ID`, which `run` events use. On a person's machine a hook's `session_id` can differ from it, which split one session into one with only hook events and one with only command events ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#settings-hooks-permissions)). Without the variable, the hook uses `session_id`. That hooks see the same variable as commands is not confirmed yet ([13.11](13-open-questions.md#1311-agent-behavior-not-confirmed-yet)). Either way nothing is lost: where a hook's variable equals its `session_id`, the event is as before; where it equals the commands', the split closes.
+
+A Codex hook keeps its `session_id`. It is the root session's ID, the one Codex's commands see in `CODEX_SESSION_ID`, so a Codex session's hook events and command events agree without a variable.
 
 In a parent folder the command is `… -C <project> track --agent <agent>`. `-C` names the project, because the session's `cwd` is above it, and the events carry `outside: true` ([4.10](04-outputs.md#410-sessions-that-start-in-a-parent-folder)).
 
