@@ -120,6 +120,16 @@ test('a script run sends a run event to a file handler, without its arguments', 
   assert.deepEqual([why!.type, why!.unit, why!.package, why!.outside], ['why', 'kit:rules/usage', '@acme/kit', undefined]);
   assert.equal(agentRun!.outcome, 'ok');
   assert.deepEqual([mcp!.type, mcp!.unit, mcp!.caller, mcp!.agent], ['mcp', 'kit:mcp/docs', 'hook', 'claude']);
+
+  // Codex's model: the root session's ID, the thread's from a Codex before 0.148, never Claude Code's variable.
+  const CODEX = { CODEX_CI: '1', CODEX_TOOL_CALL_ID: 'call-1' };
+  runWith(dir, { ...CODEX, CODEX_SESSION_ID: 'codex-root', CODEX_THREAD_ID: 'codex-thread' }, 'run', 'kit:probe');
+  runWith(dir, { ...CODEX, CODEX_THREAD_ID: 'codex-thread' }, 'run', 'kit:probe');
+  runWith(dir, { ...CODEX, CLAUDE_CODE_SESSION_ID: 'sess-1' }, 'run', 'kit:probe');
+  const [codexRun, olderCodexRun, noSession] = events(dir).slice(-3);
+  assert.deepEqual([codexRun!.caller, codexRun!.agent, codexRun!.session], ['agent', 'codex', 'codex-root']);
+  assert.equal(olderCodexRun!.session, 'codex-thread');
+  assert.deepEqual([noSession!.agent, noSession!.session], ['codex', undefined]);
 });
 
 test('a run event says what its exit code means: ok, answer or failed; a run that a signal ended fails', () => {

@@ -155,13 +155,28 @@ function workspaceOf(ctx: EventContext, cwd: string): string {
   return best;
 }
 
+/** The variables that hold an agent's session ID in its commands, first match wins (spec 14.2). */
+const SESSION_VARS: Record<string, readonly string[]> = {
+  claude: ['CLAUDE_CODE_SESSION_ID'],
+  // The root session's ID, which subagents share; a Codex before 0.148 sets only the thread's.
+  codex: ['CODEX_SESSION_ID', 'CODEX_THREAD_ID'],
+};
+
+/** The session ID that an agent's commands see. */
+export function agentSession(agent: string | undefined, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  for (const name of (agent !== undefined ? SESSION_VARS[agent] : undefined) ?? []) {
+    const value = env[name];
+    if (value !== undefined && value !== '') return value;
+  }
+  return undefined;
+}
+
 /** Who runs a harnesspm command, for events. Hooks and MCP servers pass `--agent` (spec 5.1). */
 export function commandCaller(agentFlag?: string, env: NodeJS.ProcessEnv = process.env): Pick<EventFields, 'caller' | 'agent' | 'session'> {
   const who = caller(env);
   const value: EventCaller = who === 'model' ? 'agent' : who === 'hook' || agentFlag !== undefined ? 'hook' : env['CI'] === 'true' ? 'ci' : 'person';
   const agent = agentFlag ?? agentOf(env);
-  const session = env['CLAUDE_CODE_SESSION_ID'];
-  return { caller: value, agent, session: agent !== undefined && session !== '' ? session : undefined };
+  return { caller: value, agent, session: agentSession(agent, env) };
 }
 
 export type RunOutcome = 'ok' | 'answer' | 'failed';
@@ -398,10 +413,11 @@ export function configDir(cwd: string): string | undefined {
 /**
  * The session of a hook's event (spec 14.4). Claude Code's commands see `CLAUDE_CODE_SESSION_ID`, and `run` events use it,
  * so a Claude Code hook uses it too when it is set: on a person's machine it can differ from the payload's `session_id`.
+ * A Codex hook's `session_id` is already the root session's ID that Codex's commands see, so it keeps the payload's.
  */
 export function hookSession(payload: Record<string, unknown>, agent: string | undefined, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const fromEnv = agent === 'claude' ? env['CLAUDE_CODE_SESSION_ID'] : undefined;
-  if (fromEnv !== undefined && fromEnv !== '') return fromEnv;
+  const fromEnv = agent === 'claude' ? agentSession(agent, env) : undefined;
+  if (fromEnv !== undefined) return fromEnv;
   return typeof payload['session_id'] === 'string' ? payload['session_id'] : undefined;
 }
 

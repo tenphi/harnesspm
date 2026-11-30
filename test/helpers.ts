@@ -102,7 +102,7 @@ export function runInput(cwd: string, env: Record<string, string>, input: string
 export function runNode(cwd: string, env: Record<string, string>, input: string | undefined, script: string, ...args: string[]): RunResult {
   const home = homeOf(cwd);
   const clean: Record<string, string | undefined> = { ...process.env, CI: '', AI_AGENT: '', CLAUDECODE: '', DO_NOT_TRACK: '', HOME: home };
-  for (const key of ['HARNESSPM_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_REMOTE', 'CODEX_CI', 'CODEX_TOOL_CALL_ID']) delete clean[key];
+  for (const key of ['HARNESSPM_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_REMOTE', 'CODEX_CI', 'CODEX_TOOL_CALL_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID']) delete clean[key];
   const result = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8', env: { ...clean, ...env }, ...(input !== undefined ? { input } : {}) });
   return { status: result.status ?? -1, stdout: result.stdout, stderr: result.stderr };
 }

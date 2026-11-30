@@ -288,7 +288,7 @@ test('S20: a hook in the folder above sends the events of its project, marked ou
   assert.equal(events(app).at(-1)?.session, 'from-payload');
   runInput(app, { ...HOOK, CLAUDE_CODE_SESSION_ID: 'from-env' }, JSON.stringify({ ...start, cwd: app }), 'track', '--agent', 'claude');
   assert.deepEqual([events(app).at(-1)?.session, events(app).at(-1)?.outside], ['from-env', undefined]);
-  // Codex sessions keep the payload's ID.
-  runInput(app, { CLAUDE_CODE_SESSION_ID: 'from-env' }, JSON.stringify({ ...start, cwd: app }), 'track', '--agent', 'codex');
+  // Codex sessions keep the payload's ID: it is already the root session's ID that Codex's commands see.
+  runInput(app, { CLAUDE_CODE_SESSION_ID: 'from-env', CODEX_SESSION_ID: 'from-codex-env' }, JSON.stringify({ ...start, cwd: app }), 'track', '--agent', 'codex');
   assert.equal(events(app).at(-1)?.session, 'from-payload');
 });
