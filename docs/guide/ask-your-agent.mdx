@@ -56,3 +56,13 @@ we use Conventional Commits in this repository.
 ## Add your own harness to every repository
 
 Your own rules, notes and skills can live in a repository of yours, and apply on top of any project. [Add your own or your team's harness](./add-your-own.md#ask-your-agent) has the prompt that starts one, and what stays with you: you add it in your own terminal, because adding a harness is your trust decision.
+
+## Work in a repository you just cloned
+
+```text
+Clone acme/app next to this repository, run `npx -y @harnesspm/cli -C ../app sync`, and read its CLAUDE.local.md.
+```
+
+- **Your agent** clones the repository, and harnesspm gives it your harness's entry for it: the entry's rules in `CLAUDE.local.md`, and its skills. Your agent reads those rules before it changes files there. Your harness's own rules and skills apply there already.
+- **You** do nothing, unless the entry has hooks or MCP servers. Those wait for a session that starts in the clone, or for your own `sync` there.
+- **You decide** where clones live. Side by side, the hook keeps each one current in later sessions. See [When a repository arrives later](./add-your-own.md#when-a-repository-arrives-later).

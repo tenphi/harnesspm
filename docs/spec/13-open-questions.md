@@ -76,6 +76,10 @@ Since the hook runs `update`, it also grants what arrives through a fetch: a pus
 
 A session that starts in a parent folder reads the project entries' rules and skills, but not their hooks and permissions, which sit in each repository's `.claude/settings.local.json` ([4.10](04-outputs.md#410-sessions-that-start-in-a-parent-folder)). Writing them into the parent folder's settings would make them apply to every repository below it, as the projects' own hooks already do there with `-C` and a check of the edited file. **Signal:** a person needs an entry's hook, such as a lint on edit, in sessions with several repositories. **Then:** write entry hooks into the parent folder's settings with `-C <repository>`, as 4.10 does for projects, and leave entry permissions in the repository.
 
+### 13.15 Clones inside a git repository
+
+Some people keep clones inside another repository, such as in a folder that their own harness's repository ignores. A sync in the outer repository, and the `SessionStart` hook that runs one there, apply added harnesses only to that repository, so such a clone gets its project entry only from `-C <clone> sync`, and keeps old rule text after the harness changes ([7.7](07-added.md#77-repositories-that-arrive-during-a-session)). A sync in a git repository could also look into the git repositories right below the folders it ignores, as a parent folder's sync does for the folders right below it ([4.10](04-outputs.md#410-sessions-that-start-in-a-parent-folder)). **Signal:** people keep clones inside a repository even with the side-by-side layout documented, and their entries go stale. **Then:** apply the added layer to git repositories inside the folders that the outer repository ignores, one level down, as 4.10 does.
+
 ## 13.12 Removed in review
 
 | Removed | Why | Comes back if |

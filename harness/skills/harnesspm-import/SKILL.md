@@ -1,6 +1,6 @@
 ---
 name: harnesspm-import
-description: Work with the harness a project takes from its dependencies, after setup, or add one on top. Covers trusting a package that ships tools, a cloned repository's harness with -C, a folder above several repositories, telemetry, and adding a harness such as the user's team's or their own. Use when the user asks about a package's agent rules or tools, to trust a package, to add a harness in this project or session, or to set up harnesspm.
+description: Work with the harness a project takes from its dependencies, after setup, or add one on top. Covers trusting a package that ships tools, a cloned repository's harness with -C, a repository cloned or attached during a session, a folder above several repositories, telemetry, and adding a harness such as the user's team's or their own. Use when the user asks about a package's agent rules or tools, to trust a package, to add a harness in this project or session, or to set up harnesspm.
 ---
 
 # Using harness in a project
@@ -28,5 +28,7 @@ npx -y @harnesspm/cli add <source> --local  # this repository only
 ```
 
 The source is `github:<owner>/<repo>`, `git:<url>`, `npm:<package>` or a folder path. Add a team's harness before the user's own, so the user's wins. The command prints the added rules. Follow them from now on in this session.
+
+**A repository that arrives during the session**, one you clone or one the user attaches, has no project entry of an added harness yet: the hook applied them when the session started. Right after the clone, run `npx -y @harnesspm/cli -C <clone> sync`, then read the clone's `CLAUDE.local.md` before you change files there. In a folder above several repositories, `npx -y @harnesspm/cli sync` there covers each one right below it. Clone next to the other repositories, not inside one, such as the user's harness repository: there no later session's hook reaches the clone.
 
 Outputs of added harnesses never go into the project's repository. Do not commit them. `npx -y @harnesspm/cli doctor` finds a per-machine file that git could commit, and names the fix. Ask the user before you untrack a file.

@@ -100,7 +100,7 @@ npx -y @harnesspm/cli why tasty:rules/state-maps
 | **Scope** | Where an added harness applies: **user** (every repository on the machine) or **local** (one repository). |
 | **Owner** | The harness a unit comes from: a dependency, the project, or an added harness. The owner's rules decide how its units change. |
 | **Source** | Where something is read from: the file of a unit, or the git repository, folder or npm package of an added harness. Outputs are generated from sources. |
-| **Project entry** | A folder in an added harness with units for one repository, matched by its git remote. |
+| **Project entry** | A folder in an added harness with units for one repository, matched by its `origin` remote. |
 | **Output** | A file or block harnesspm writes for an agent. Never edited by hand. |
 | **Managed block** | The part of a Markdown file that harnesspm writes, between `BEGIN:harnesspm` and `END:harnesspm` markers. |
 | **Block commands** | The lines at the top of a committed managed block. They say how to list the harness, print a package's rules and tools with `help <package>`, print a tool's options with `help <tool>`, run a tool, and add `-C <path>` from another folder, such as a repository that cloned this one. |
@@ -116,7 +116,7 @@ npx -y @harnesspm/cli why tasty:rules/state-maps
 | **Answer** | An exit code that a script declares as the tool doing its job, not failing, such as `1` for a lint that found problems or `2` for a hook that blocks. Listed in the script's `answers`. |
 | **Handler** | The command or file that gets a project's events. Named in `harnesspm.json`, and active only as a person's sync recorded it in the lock. |
 | **Telemetry** | The events a project collects about how agents and people use its harness. Off unless the project turns it on. |
-| **Parent folder** | A folder that is not in a git repository, with projects or other git repositories right below it, such as `/home/user` in a Claude Code cloud session with several repositories, or a person's folder of clones. A session that starts there reads no settings of the projects, so `sync` in it writes their hooks there, and applies the added harnesses in each repository below it ([4.10](04-outputs.md#410-sessions-that-start-in-a-parent-folder)). |
+| **Parent folder** | A folder that is not in a git repository and is not the home folder, with projects or other git repositories right below it, such as `/home/user` in a Claude Code cloud session with several repositories, or a person's folder of clones. A session that starts there reads no settings of the projects, so `sync` in it writes their hooks there, and applies the added harnesses in each repository below it ([4.10](04-outputs.md#410-sessions-that-start-in-a-parent-folder)). |
 | **Worktree** | A second checkout of a repository that `git worktree add` makes, with its own folder and branch, such as the one the Claude Code desktop app makes for a session. Its `.git` is a file that points into the main checkout's `.git/worktrees/`. |
 
 ## 1.6 Base scenarios
@@ -146,6 +146,7 @@ Every feature serves at least one of these. Each must take as few steps as possi
 | S19 | A repository has many harness packages or workspaces, and its `AGENTS.md` must stay inside the agents' limits | Nothing. The managed block names each rule and tool in one line. Agents print a package's rules with `help <package>` and a tool's options with `help <tool>`. |
 | S20 | A session starts in a folder above several repositories, such as a Claude Code cloud session with more than one, a person's folder of clones, or a job runner's work folder | `npx -y @harnesspm/cli sync` in that folder, after the installs: in the environment's setup script, once on a person's machine, or in the runner's checkout step. Each repository's hooks run there, and a block in that folder's `AGENTS.md` names each repository and its `help` command. A later sync of a repository keeps its entries there current. The `SessionStart` hook of an added harness syncs that folder too, so each repository gets its project entry. |
 | S21 | An agent looks for a dependency's docs with its search tool, not through the block | Nothing: `init` adds one `/.harnesspm/` line to `.gitignore`, so formatters skip the copies. `sync` and `fetch` copy every dependency's docs into `.harnesspm/docs/`, and a `.rgignore` that git ignores lets search tools in. |
+| S22 | A repository arrives during a session, such as one the agent clones or a person attaches, and an added harness has an entry for it | `npx -y @harnesspm/cli -C <clone> sync`, then the agent reads the clone's `CLAUDE.local.md`. In a parent folder, `sync` there covers every repository right below it. Where the clone lives decides whether later sessions keep it current ([7.7](07-added.md#77-repositories-that-arrive-during-a-session)). |
 
 ## 1.7 What is committed
 

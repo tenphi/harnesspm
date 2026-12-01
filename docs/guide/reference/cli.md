@@ -36,6 +36,8 @@ The npm package is `@harnesspm/cli`. The command it installs is `harnesspm`. `np
 
 `harnesspm -C <dir> <command>` acts on the project in `<dir>`, as `git -C` does, such as `npx -y @harnesspm/cli -C work/app run acme-ui:tokens surface`. Every command takes it. `run` keeps the current folder for the script, so file arguments stay valid, and `HARNESSPM_PROJECT_DIR` is the named project.
 
+The project is the nearest folder with `harnesspm.json`, up to the root of the git repository, else that root. So a clone inside another project is a project of its own, and `npx -y @harnesspm/cli -C <clone> sync` gives a clone that arrived during a session its project entries ([Add your own harness](../add-your-own.md#when-a-repository-arrives-later)).
+
 Package managers run `postinstall` and `prepare` on a full install, but not on `npm install <pkg>`, `npm uninstall` or `pnpm add`. Run `npx -y @harnesspm/cli sync` after those.
 
 ## Authors
@@ -52,7 +54,7 @@ Both `new` forms take `--to <plugin>` to write into an added harness, and `--to 
 
 | Command | What it does |
 | --- | --- |
-| `harnesspm add <source> [--local] [--no-hook]` | Adds a harness on top of the repository's: with user scope, or for this repository with `--local`. Installs a `SessionStart` hook unless `--no-hook`, and prints the added always-on rules. |
+| `harnesspm add <source> [--local] [--no-hook]` | Adds a harness on top of the repository's: with user scope, or for this repository with `--local`. Installs a `SessionStart` hook unless `--no-hook`, and prints the added always-on rules. Run by an agent, for a harness with project entries, it also prints the step for a repository that arrives later in the session. |
 | `harnesspm remove <source> [--local]` | Removes it and its outputs. With the last harness of user scope, the hook goes too. |
 | `harnesspm update` | Fetches new versions of added harnesses and prints what changed. Skips working copies with uncommitted changes or unpushed commits. The `SessionStart` hook runs it, and a fetch that fails there only warns. |
 
