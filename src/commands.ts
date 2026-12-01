@@ -1232,9 +1232,16 @@ function helpIntro(view: HelpView, out: Output): void {
 
 const count = (n: number, word: string): string => (n === 1 ? `1 ${word}` : `${n} ${word}s`);
 
+/** A package, and for an added harness its entry for this repository, which shares its plugin name: `help` shows them together (spec 10.1). */
+function withEntry(res: Resolution, pkg: ResolvedPackage): ResolvedPackage[] {
+  if (pkg.layer !== 'added' || pkg.entry) return [pkg];
+  return [pkg, ...res.packages.filter((p) => p.entry && p.plugin === pkg.plugin)];
+}
+
 /**
  * `help` in a project (spec 10.1): one line per package, across workspaces, with what it covers and the
- * `help <package>` command that prints the rest. Undefined outside a project that uses harnesspm.
+ * `help <package>` command that prints the rest. Added harnesses come last, each with its entry in its line.
+ * Undefined outside a project that uses harnesspm.
  */
 export function projectHelp(cwd: string, out: Output): number | undefined {
   const view = helpView(cwd, out);
@@ -1243,20 +1250,25 @@ export function projectHelp(cwd: string, out: Output): number | undefined {
   helpIntro(view, out);
   out.log('');
   const lines = res.packages
-    .filter((p) => p.layer !== 'added')
+    .filter((p) => !p.entry)
     .map((pkg) => {
-      const rules = view.rules.filter((r) => r.pkg === pkg);
+      const group = withEntry(res, pkg);
+      const has = (unit: { pkg: ResolvedPackage }): boolean => group.includes(unit.pkg);
+      const rules = view.rules.filter(has);
       const always = rules.filter((r) => r.activation === 'always');
       const covers = pkg.description ?? [...new Set(always.map((r) => r.title))].join(', ');
       const parts = [
         rules.length > 0 ? count(new Set(rules.map((r) => r.id)).size, 'rule') : '',
-        res.docs.some((d) => d.pkg === pkg) ? 'docs' : '',
-        count(res.scripts.filter((s) => s.pkg === pkg && s.description !== undefined).length, 'tool'),
-        count(res.mcp.filter((m) => m.pkg === pkg).length, 'MCP server'),
-        count(res.skills.filter((k) => k.pkg === pkg).length, 'skill'),
-        count(res.hooks.filter((h) => h.pkg === pkg).length, 'hook'),
+        res.docs.some(has) ? 'docs' : '',
+        count(res.scripts.filter((s) => has(s) && s.description !== undefined).length, 'tool'),
+        count(res.mcp.filter(has).length, 'MCP server'),
+        count(res.skills.filter(has).length, 'skill'),
+        count(res.hooks.filter(has).length, 'hook'),
       ].filter((part) => part !== '' && !part.startsWith('0 '));
-      const name = `${pkg.name}${pkg.via !== undefined ? ` (via ${pkg.via})` : pkg.layer === 'project' ? ' (this project)' : ''}`;
+      const name =
+        pkg.layer === 'added'
+          ? `${pkg.plugin} (added ${pkg.added?.source.spec ?? pkg.plugin}${pkg.scope !== undefined ? `, ${pkg.scope} scope` : ''})`
+          : `${pkg.name}${pkg.via !== undefined ? ` (via ${pkg.via})` : pkg.layer === 'project' ? ' (this project)' : ''}`;
       return `- ${name}${covers !== '' ? ` — ${covers}` : ''}. ${parts.length > 0 ? `${parts.join(', ')}: ` : ''}\`${command} help ${helpTarget(pkg)}\``;
     });
   out.log(lines.length > 0 ? lines.join('\n') : 'No harness units yet.');
@@ -1319,7 +1331,8 @@ function packageHelp(view: HelpView, pkg: ResolvedPackage): string {
   const { res } = view;
   const parts: string[] = [];
   const where = pkg.layer === 'project' ? 'this project' : pkg.layer === 'added' ? `added ${pkg.added?.source.spec ?? pkg.plugin}` : `${pkg.version}${pkg.via !== undefined ? `, via ${pkg.via}` : ''}`;
-  parts.push(`# ${pkg.name} (${where}), plugin ${pkg.plugin}${pkg.description !== undefined ? `\n\n${pkg.description}` : ''}`);
+  // An entry repeats its harness's manifest, so its heading names the repository instead of the description.
+  parts.push(pkg.entry ? `# ${pkg.plugin}: entry for this repository (${where})` : `# ${pkg.name} (${where}), plugin ${pkg.plugin}${pkg.description !== undefined ? `\n\n${pkg.description}` : ''}`);
   const trusted = view.trusted(pkg);
   const rules = view.rules.filter((r) => r.pkg === pkg);
   if (rules.length > 0) parts.push('## Rules', ...rules.map((r) => ruleHelp(view, r, 3)));
@@ -1376,12 +1389,13 @@ export function targetHelp(cwd: string, target: string, out: Output): number {
   if (owner === undefined) {
     const reason = notAvailable(view.projectDir, view.tools, 'harness packages');
     if (reason !== undefined) throw new HarnessError(reason);
-    const names = res.packages.map(helpTarget).join(', ');
+    // An entry shares its harness's plugin name, so the name is listed once.
+    const names = [...new Set(res.packages.map(helpTarget))].join(', ');
     throw new HarnessError(`No command, package, rule or tool "${target}".${names !== '' ? ` Packages: ${names}.` : ''} \`${view.command} help\` lists them.`);
   }
   helpIntro(view, out);
   out.log('');
-  out.log(pkg !== undefined ? packageHelp(view, pkg) : rule !== undefined ? rules.map((r) => ruleHelp(view, r, 1)).join('\n\n') : scriptHelp(view, script!));
+  out.log(pkg !== undefined ? withEntry(res, pkg).map((p) => packageHelp(view, p)).join('\n\n') : rule !== undefined ? rules.map((r) => ruleHelp(view, r, 1)).join('\n\n') : scriptHelp(view, script!));
   // Units of added harnesses belong to a person: their use never reaches the team's handler (spec 14.2, rule 2).
   if (owner.layer !== 'added') {
     const repository = readIndex(res.projectDir)?.repository;

@@ -77,13 +77,20 @@ npx -y @harnesspm/cli -C work/app run uikit:colors surface
 
 ### The project in `help`
 
-Inside a project, or with `-C`, `help` prints a "This project" section. It gives each package of the dependency and project layers one line, across all workspaces: what it covers (its `description` in `plugin.json`, else the titles of its always-on rules), how many rules, tools, MCP servers, skills and hooks it has, and the `help <package>` command that prints the rest.
+Inside a project, or with `-C`, `help` prints a "This project" section. It gives each package one line, across all workspaces: what it covers (its `description` in `plugin.json`, else the titles of its always-on rules), how many rules, tools, MCP servers, skills and hooks it has, and the `help <package>` command that prints the rest.
+
+Added harnesses ([07-added.md](07-added.md)) come last, after the dependency and project layers:
+
+- Each line names the harness by its plugin name, with its source and scope.
+- The line also counts the units of the harness's entry for this repository, because the entry shares its plugin name.
+- These lines stay on the machine. `help` writes no file, and the overview sends no event ([3.1](03-resolution.md#31-layers), [14.2](14-telemetry.md#142-events)).
 
 ```text
 This project: app (work/app)
 Paths start at the current folder. The tools run here too, with -C.
 
 - @acme/ui — Acme UI. 1 rule, docs, 1 tool, 1 skill: `npx -y @harnesspm/cli -C work/app help @acme/ui`
+- alex (added github:alex/harness, user scope) — Alex's own rules. 3 rules, 1 skill: `npx -y @harnesspm/cli -C work/app help alex`
 
 A tool's options: `npx -y @harnesspm/cli -C work/app help <tool>`. Run a tool: `npx -y @harnesspm/cli -C work/app run <tool> [args]`.
 Every command: `npx -y @harnesspm/cli --help`.
@@ -95,7 +102,7 @@ Every command: `npx -y @harnesspm/cli --help`.
 
 | Target | What `help` prints |
 | --- | --- |
-| A package, by its npm name or plugin name | Everything it contributes, with the project's `patch`, `replace` and `exclude` applied, and nothing left out: each rule in full, with how it becomes active and who changed it; its docs index; its tools, each with its description, its `usage`, the exact `run` command and `no prompt` when it asks to run without one (`allow`, [5.4](05-executables.md#54-permissions)); its MCP servers; its skills, with the path of each `SKILL.md`; the hooks it registers. When the package is not trusted, the tools, MCP servers and hooks carry a line that says so. |
+| A package, by its npm name or plugin name | Everything it contributes, with the project's `patch`, `replace` and `exclude` applied, and nothing left out: each rule in full, with how it becomes active and who changed it; its docs index; its tools, each with its description, its `usage`, the exact `run` command and `no prompt` when it asks to run without one (`allow`, [5.4](05-executables.md#54-permissions)); its MCP servers; its skills, with the path of each `SKILL.md`; the hooks it registers. When the package is not trusted, the tools, MCP servers and hooks carry a line that says so. An added harness is followed by its entry for this repository, under a heading of its own. |
 | A rule ID, such as `acme-ui:rules/usage` | That rule in full. |
 | A tool, as `<plugin>:<script>` or by its ID | Its description, its `usage` ([5.1](05-executables.md#51-scripts)), whether it runs without a prompt, its `answers` and the exact `run` command. Without a `usage`, it says that none is declared. With `answers`, an `Exit:` line says that those codes are answers, such as "found problems", not a broken tool. The tool line in `help <package>` and the managed block stays one line and leaves them out. It never runs the script, so it works without an install. |
 
@@ -104,7 +111,7 @@ For every target:
 - Commands carry `-C <dir>` when `help` was given one, and paths start at the caller's folder, as in the project section.
 - In a workspace, `help` and `why` use the rule text resolved for that workspace. At the repository root, they use the root's version when it has one and label differing workspace versions for a rule the root does not use.
 - `help` needs no install: it reads the lock and the fetched packages. When the project has neither an install nor fetched packages, `help` fetches first, which only downloads and checks integrity.
-- Each run sends a `help` event to the project's handler ([14.2](14-telemetry.md#142-events)), so a team can see whether agents follow the block's pointers.
+- Each run sends a `help` event to the project's handler ([14.2](14-telemetry.md#142-events)), so a team can see whether agents follow the block's pointers. A target of an added harness sends none ([14.2](14-telemetry.md#142-events), rule 2).
 
 Package managers run these scripts on a full install, but not on `npm install <pkg>`, `npm uninstall` or `pnpm add`, so run `npx -y @harnesspm/cli sync` after those. `sync --check` in CI catches a missed one. `postinstall` would also run when others install a published package, so `init` uses it only in a private package; Yarn 2 and later run `postinstall` but not `prepare` ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/package-managers.md)).
 
