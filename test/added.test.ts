@@ -464,6 +464,64 @@ test('S10 in a session with several repositories: a sync above them applies each
   assert.match(read(kit, 'CLAUDE.local.md'), /Probe first\./);
 });
 
+test('S22: a repository cloned during a session gets its entry from a sync above it, or from -C', () => {
+  const { root, repo } = above();
+  repo('notes', 'https://github.com/acme/notes.git');
+  const mine = harness('mine', {
+    'projects/cloud/dev.harnesspm/rules/cloud-habits.md': '# Cloud habits\n\nUse my tenant.\n',
+    'projects/cloud/skills/mine-deploy/SKILL.md': skill('mine-deploy'),
+    'projects/kit/dev.harnesspm/rules/kit-habits.md': '# Kit habits\n\nProbe first.\n',
+  }, { projects: { 'github.com/acme/cloud': './projects/cloud', 'github.com/acme/kit': './projects/kit' } });
+  const model = { AI_AGENT: 'claude-code_2-1-0_agent', CLAUDECODE: '1' };
+
+  // The agent adds the harness in the session, and is told what to do for a repository that arrives later.
+  const added = runWith(root, model, 'add', mine);
+  assert.equal(added.status, 0, added.stderr);
+  assert.match(added.stdout, /A repository that arrives later in this session, such as one you clone: run `npx -y @harnesspm\/cli -C <its folder> sync`, then read its CLAUDE\.local\.md/);
+
+  // A clone that arrives later has nothing until a sync: in the folder above, or in the clone with -C.
+  const cloud = repo('cloud', 'git@github.com:acme/cloud.git');
+  assert.ok(!fs.existsSync(path.join(cloud, 'CLAUDE.local.md')));
+  assert.match(runWith(root, model, 'sync').stdout, /Added harnesses in 2 repositories below: cloud, notes/);
+  assert.match(read(cloud, 'CLAUDE.local.md'), /Use my tenant\./);
+  assert.ok(isLink(cloud, '.claude/skills/mine-deploy'));
+
+  const kit = repo('kit', 'https://github.com/acme/kit.git');
+  assert.equal(runWith(root, model, '-C', 'kit', 'sync').status, 0);
+  assert.match(read(kit, 'CLAUDE.local.md'), /Probe first\./);
+  for (const dir of [cloud, kit]) assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }).stdout, '', `${dir}: per-machine files stay out of git`);
+
+  // A harness without entries needs no sync for a new repository: its units are user-level.
+  const plain = harness('plain', { 'dev.harnesspm/rules/workflow.md': '# Workflow\n\nSmall commits.\n' });
+  assert.doesNotMatch(runWith(root, model, 'add', plain).stdout, /arrives later/);
+});
+
+test('S22: a clone inside another project, in a folder git ignores there, is a project of its own', () => {
+  const outer = project();
+  writeFiles(outer, { '.gitignore': 'repos/\n' });
+  spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/workspace.git'], { cwd: outer });
+  const mine = harness('mine', { 'projects/app/dev.harnesspm/rules/app-habits.md': '# App habits\n\nUse staging.\n' }, { projects: { 'github.com/acme/app': './projects/app' } });
+  assert.equal(run(outer, 'add', mine).status, 0);
+
+  const app = path.join(outer, 'repos', 'app');
+  fs.mkdirSync(path.join(app, 'src'), { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: app });
+  spawnSync('git', ['remote', 'add', 'origin', 'git@github.com:acme/app.git'], { cwd: app });
+
+  // A sync in the outer project, as the SessionStart hook runs there, does not reach the clone.
+  assert.equal(run(outer, 'sync').status, 0);
+  assert.ok(!fs.existsSync(path.join(app, 'CLAUDE.local.md')));
+
+  // -C names the clone, and a sync from a folder inside it stops at its git root, not at the outer harnesspm.json.
+  assert.equal(run(outer, '-C', 'repos/app', 'sync').status, 0);
+  assert.match(read(app, 'CLAUDE.local.md'), /Use staging\./);
+  fs.rmSync(path.join(app, 'CLAUDE.local.md'));
+  assert.match(run(path.join(app, 'src'), 'sync').stdout, /Added harnesses only/);
+  assert.match(read(app, 'CLAUDE.local.md'), /Use staging\./);
+  assert.ok(!fs.existsSync(path.join(outer, 'CLAUDE.local.md')), 'the outer project has no entry');
+  assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: app, encoding: 'utf8' }).stdout, '');
+});
+
 test('a folder above git repositories stays as before without added harnesses, and with CI=true', () => {
   const { root, repo } = above();
   const cloud = repo('cloud', 'git@github.com:acme/cloud.git');

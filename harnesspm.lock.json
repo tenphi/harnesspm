@@ -65,7 +65,7 @@
     },
     "harnesspm:docs": {
       "kind": "docs",
-      "hash": "2d38113a39c77158"
+      "hash": "f19dfab532a1cf88"
     },
     "harnesspm:rules/generated-files": {
       "kind": "rules",
@@ -81,7 +81,7 @@
     },
     "harnesspm:skills/harnesspm-import": {
       "kind": "skills",
-      "hash": "4bd4672ad9609f77"
+      "hash": "7c7f2f9573aee9fc"
     },
     "harnesspm:skills/harnesspm-improve": {
       "kind": "skills",

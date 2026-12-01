@@ -9,7 +9,7 @@ description: Use the repository's harness and your own added harness in Claude C
 - Claude Code cloud sessions are supported. Codex Cloud is not supported yet; Codex on your computer is.
 - The repository's harness appears when the project's install runs `harnesspm sync`. Run the install in the environment's setup script, by absolute path: `cd /home/user/<repo> && npm ci`.
 - A failing setup script stops every new session of the environment. Keep optional steps from failing it.
-- Add your own harness with one command in the setup script of your own environment, or ask the agent to run it.
+- Add your own harness with one command in the setup script of your own environment, or ask the agent to run it. A repository attached during a session needs one more command: `npx -y @harnesspm/cli -C /home/user/<repo> sync`.
 
 ## The repository's harness
 
@@ -64,6 +64,21 @@ npx -y @harnesspm/cli add github:<owner>/<repo>
 - Use your own environment. Anyone who uses an environment can read its setup script and variables.
 - Do not use a committed repository hook for this. It belongs to the team.
 - A small claude.ai skill can hold the `add` command, because claude.ai skills load in every cloud session.
+
+### A repository attached during a session
+
+The hook applied your harness when the session started. A repository you attach later is cloned into `/home/user/<repo>` without your harness's entry for it. So the agent runs, right after the clone:
+
+```bash
+npx -y @harnesspm/cli -C /home/user/<repo> sync
+```
+
+- Then the agent reads `/home/user/<repo>/CLAUDE.local.md`, which holds the entry's rules, before it changes files there. When the session registers the clone, sync first, so the file is there when the session loads the repository.
+- Your harness's own rules and skills apply there already: only the entry was missing.
+- When the agent adds your harness in the session, and it has entries, `add` prints this step. A claude.ai skill that loads your harness can name it too.
+- The entry's hooks and MCP servers wait, because an agent cannot grant itself permissions. They work in later sessions where the repository is selected, through the setup script and the hook.
+
+The same applies when the agent clones a repository itself. [Add your own harness](./add-your-own.md#when-a-repository-arrives-later) has every layout.
 
 ## Private sources
 

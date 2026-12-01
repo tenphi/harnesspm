@@ -9,7 +9,7 @@ description: Keep how you or your team work in a harness of your own, with rules
 - Your own harness is a git repository of rules, notes and skills about how you work. A team's harness is the same thing, owned by a team. Ask your agent to start one.
 - You add it once per machine, in your own terminal, with `npx -y @harnesspm/cli add <source>`. It applies on top of every repository on the machine, or of one with `--local`, and nothing from it is committed there.
 - Two things stay with you: adding it, which trusts its tools, and what goes into its always-on rules.
-- `npx -y @harnesspm/cli doctor` checks that your per-machine files stay out of git.
+- `npx -y @harnesspm/cli doctor` checks that your per-machine files stay out of git. After a repository arrives during a session, such as one your agent clones, `npx -y @harnesspm/cli -C <clone> sync` gives it your harness's entry for it ([below](#when-a-repository-arrives-later)).
 
 This page is for your own way of working. To give a project the harness of its dependencies, see [Get started](./setup.md). To ship a harness with a library, see [Share a harness from your library](./share.md).
 
@@ -124,6 +124,31 @@ An added harness can hold units for one repository. `projects` in its `plugin.js
 
 The entry applies wherever the repository's `origin` remote matches, also in a fresh clone in a cloud session. To write a new unit into it, run `npx -y @harnesspm/cli new rule <name> --to alex --entry`.
 
+Only `origin` counts. When you work in a fork, map your fork's remote to the same folder too, such as `"github.com/alex/app": "./projects/app"`.
+
+## When a repository arrives later
+
+The hook applies your harness when a session starts. A repository that arrives later, such as one your agent clones or one you attach to a running cloud session, has no project entry yet. Your harness's own rules and skills already apply there: only its entry for that repository is missing.
+
+```shell
+npx -y @harnesspm/cli -C <clone> sync
+```
+
+- Run it right after the clone. Then your agent reads the clone's `CLAUDE.local.md`, which holds the entry's rules, before it changes files there.
+- In a folder above several repositories, `npx -y @harnesspm/cli sync` in that folder does the same for every repository right below it.
+- When your agent adds your harness itself, in a session, `add` prints this step.
+- The entry's hooks and MCP servers wait for a session that starts in the clone, or for your own `sync` there.
+
+Where the clone lives decides whether later sessions keep it current:
+
+| Layout | Example | Later sessions |
+| --- | --- | --- |
+| ✅ Side by side in a folder of clones | `~/work/app`, `~/work/api`, `~/work/my-harness` | The hook keeps every clone current, in sessions that start in `~/work` or in one clone. |
+| ⚠️ Inside another repository, such as a folder that your harness's repository ignores | `~/dev/my-harness/repos/app` | Only a session that starts in the clone syncs it. A session in `~/dev/my-harness` does not, so run `-C <clone> sync` again after you change your harness. |
+| ⚠️ Deeper down, or right in the home folder | `~/work/acme/app`, `~/app` | The same: only a session that starts in the clone syncs it. |
+
+So keep your clones side by side, with your own harness as one of them. [Repositories that arrive during a session](https://github.com/tenphi/harnesspm/blob/main/docs/spec/07-added.md#77-repositories-that-arrive-during-a-session) in the specification has every case, and what each agent loads by itself in the running session.
+
 ## Keep the project clean
 
 - Units of an added harness never go into a tracked file. They go into `CLAUDE.local.md`, `.claude/settings.local.json`, `.codex/` and your user-level agent folders.
@@ -164,7 +189,7 @@ I review pull requests with the checklist in my notes.
 
 ## In cloud sessions
 
-A Claude Code cloud session starts on a clean machine, without your harness. Put the `add` command into the setup script of your own environment, and each new session starts with it. [Cloud sessions](./cloud.md#your-own-harness) has the details, also for private repositories.
+A Claude Code cloud session starts on a clean machine, without your harness. Put the `add` command into the setup script of your own environment, and each new session starts with it. [Cloud sessions](./cloud.md#your-own-harness) has the details, also for private repositories and for a repository you attach during a session.
 
 ## More
 

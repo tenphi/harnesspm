@@ -84,11 +84,15 @@ function printWaiting(out: Output, lines: string[]): void {
   for (const line of lines) out.log(`  - ${line}`);
 }
 
-/** The repository to work on: the nearest folder with harnesspm.json, else the git root, else `cwd`. */
+/**
+ * The repository to work on: the nearest folder with harnesspm.json, up to the root of the git repository, else that
+ * root, else `cwd`. A repository's root ends the search, so a clone inside another project, such as in a folder that git
+ * ignores there, is a project of its own (spec 7.7).
+ */
 export function findProjectDir(cwd: string): string {
   for (let dir = cwd; ; dir = path.dirname(dir)) {
     if (isFile(path.join(dir, CONFIG_FILE))) return dir;
-    if (path.dirname(dir) === dir) break;
+    if (fs.existsSync(path.join(dir, '.git')) || path.dirname(dir) === dir) break;
   }
   const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' });
   return top.status === 0 ? top.stdout.trim() : cwd;
@@ -623,6 +627,11 @@ export function add(cwd: string, spec: string, out: Output, options: { local?: b
   sync(projectDir, out, { quiet: true });
   settingsAfterChange(out, options.hook !== false);
   printAddedRules(projectDir, source.spec, out);
+  // The hook applies entries when a session starts, so a repository that the agent clones or attaches later in this
+  // session has none yet (spec 7.7). The harness's own units are user-level and reach it already.
+  if (caller() === 'model' && Object.keys(pkg.ext.projects).length > 0) {
+    out.log(`A repository that arrives later in this session, such as one you clone: run \`${NPX_ANY} -C <its folder> sync\`, then read its CLAUDE.local.md before you change files there.`);
+  }
   return 0;
 }
 
