@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.4
+
+### Patch Changes
+
+- [#102](https://github.com/tenphi/harnesspm/pull/102) [`2531d41`](https://github.com/tenphi/harnesspm/commit/2531d415d7972f10916f97b7adb0bb68aaff0319) Thanks [@tenphi](https://github.com/tenphi)! - `help`: the project overview now lists added harnesses after the project's packages, and `help <plugin>` of an added harness also prints its entry for this repository, so an agent finds a person's own rules and skills where the managed block points it. An unknown target names each plugin once.
+
+- [#104](https://github.com/tenphi/harnesspm/pull/104) [`8589b51`](https://github.com/tenphi/harnesspm/commit/8589b51a2408a71c2904103ad16f4683fb545924) Thanks [@tenphi](https://github.com/tenphi)! - A clone inside another project is now a project of its own: harnesspm stops looking for `harnesspm.json` at the clone's git root, so `npx -y @harnesspm/cli -C <clone> sync` gives a clone in a folder that the outer repository ignores its project entries instead of syncing the outer project. When an agent runs `add` for a harness with project entries, it also prints the step for a repository that arrives later in the session. The docs now cover repositories that arrive during a session: what to run, which layouts later sessions keep current, and what each agent loads by itself.
+
 ## 0.18.3
 
 ### Patch Changes
