@@ -140,6 +140,38 @@ test('why finds a unit of a project entry from any folder, and names the remotes
   }
 });
 
+test('help lists an added harness with its entry, and help <plugin> prints both', () => {
+  const dir = appWithTeamHarness();
+  const mine = harness(
+    'andrew',
+    {
+      'dev.harnesspm/rules/workflow.md': '# Workflow\n\nSmall commits.\n',
+      'projects/app/dev.harnesspm/rules/local-setup.md': '# Local setup\n\nStaging is at https://staging.example.com.\n',
+      'projects/app/skills/andrew-app-seed/SKILL.md': skill('andrew-app-seed'),
+    },
+    { projects: { 'github.com/acme/app': './projects/app' } },
+  );
+  run(dir, 'add', mine);
+
+  // One line per plugin: the harness and its entry for this repository count together, after the team's packages.
+  const overview = run(dir, 'help');
+  assert.equal(overview.status, 0, overview.stderr);
+  const line = /^- andrew \(added .+, user scope\) — Workflow, Local setup\. 2 rules, 1 skill: `npx -y @harnesspm\/cli help andrew`$/m;
+  assert.match(overview.stdout, line);
+  assert.ok(overview.stdout.indexOf('- @acme/kit') < overview.stdout.search(line), 'added harnesses come last');
+
+  const pkg = run(dir, 'help', 'andrew');
+  assert.equal(pkg.status, 0, pkg.stderr);
+  assert.match(pkg.stdout, /^# .+ \(added .+\), plugin andrew\n\n## Rules\n\n### Workflow \(andrew:rules\/workflow\)/m);
+  assert.match(pkg.stdout, /^# andrew: entry for this repository \(added .+\)\n\n## Rules\n\n### Local setup \(andrew:rules\/local-setup\)\n[\s\S]*## Skills\n\n- andrew-app-seed: read /m);
+
+  // The entry shares the harness's plugin name, so an unknown target names it once.
+  const unknown = run(dir, 'help', 'nope');
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /Packages: [^\n]*\bandrew\./);
+  assert.doesNotMatch(unknown.stderr, /andrew, andrew/);
+});
+
 test('an entry changes team units on this machine only; committed files stay the same', () => {
   const dir = appWithTeamHarness();
   run(dir, 'sync');
