@@ -28,10 +28,33 @@ export const NPX_BARE = 'npx harnesspm';
 export interface Runner {
   shell: string;
   argv: string[];
+  /** The installed CLI file that a hook's test checks before `node` starts it (spec 5.2). */
+  guarded?: string;
+  /** Whether the harnesspm that runs knows `run --paths` (spec 5.2). An older one would take it for the script's name. */
+  paths: boolean;
 }
 
-/** A runner through npx, such as `npx -y @harnesspm/cli`. */
-export const npxRunner = (prefix: string): Runner => ({ shell: prefix, argv: prefix.split(' ') });
+/** The first harnesspm that knows `run --paths`. A hook for an older installed one gets `if` conditions only. */
+export const PATHS_SINCE = '0.19.0';
+
+/** Whether an installed harnesspm is `since` or later. A pre-release, such as a snapshot, may predate it, so it is not. */
+export const atLeast = (version: string | undefined, since: string): boolean => version !== undefined && !version.includes('-') && compareVersions(version, since) >= 0;
+
+/**
+ * Whether hook commands may start with shell syntax. Claude Code runs them with `sh -c`, and Codex with `$SHELL -lc`
+ * (research), so the person's login shell decides. nushell, xonsh and PowerShell read no `[ … ] ||`.
+ */
+export const posixShell = (env: NodeJS.ProcessEnv = process.env): boolean => /^(?:sh|bash|zsh|dash|ksh|mksh|ash|yash|fish|busybox)$/.test(path.basename(env['SHELL'] || 'sh'));
+
+/**
+ * The start of a hook command that runs the installed CLI file: a shell test that ends the command quietly while the
+ * file is missing, such as before the install or during a reinstall, so no tool call gets an error (spec 5.2). The test
+ * is built into the shell, so it costs nothing next to Node.js. `[`, `||` and `;` work in sh, bash, zsh and fish.
+ */
+export const cliGuard = (cli: string): string => `[ -f ${shellWord(cli)} ] || exit 0;`;
+
+/** A runner through npx, such as `npx -y @harnesspm/cli`. `paths`: whether the harnesspm that npx runs knows `--paths`. */
+export const npxRunner = (prefix: string, paths = false): Runner => ({ shell: prefix, argv: prefix.split(' '), paths });
 
 /** A word for sh: as it is when it is safe, else in single quotes. */
 export function shellWord(word: string): string {
@@ -62,12 +85,22 @@ export function installedCli(projectDir: string): string | undefined {
  * installed, else `fallback` through npx, which costs about 0.4 s per call. `node` runs the file whatever its mode: Yarn 4
  * drops the executable bit on an upgrade in place (research/package-managers.md). The path is absolute, so only
  * per-machine files use it. Allow rules keep the npx form, because they must match the command the agent types
- * (spec 5.4). Windows keeps npx, so commands there hold no shell-quoted path.
+ * (spec 5.4). Windows keeps npx, so commands there hold no shell-quoted path. A hook command starts with `cliGuard`
+ * where the shell reads it. Without an install, npx fetches the latest harnesspm, which knows `--paths`.
  */
 export function runner(projectDir: string, fallback: string): Runner {
-  const cli = process.platform === 'win32' ? undefined : installedCli(projectDir);
-  if (cli === undefined) return npxRunner(fallback);
-  return { shell: `node ${shellWord(cli)}`, argv: ['node', cli] };
+  const cli = installedCli(projectDir);
+  const paths = cli === undefined || atLeast(installedVersion(cli), PATHS_SINCE);
+  if (cli === undefined || process.platform === 'win32') return npxRunner(fallback, paths);
+  const node = `node ${shellWord(cli)}`;
+  if (!posixShell()) return { shell: node, argv: ['node', cli], paths };
+  return { shell: `${cliGuard(cli)} ${node}`, argv: ['node', cli], guarded: cli, paths };
+}
+
+/** The version of the harnesspm whose CLI file is `cli`, from the package.json above its `dist/`. */
+export function installedVersion(cli: string): string | undefined {
+  const pkg = readJsonIfExists(path.join(path.dirname(cli), '..', 'package.json'));
+  return isRecord(pkg) && typeof pkg['version'] === 'string' ? pkg['version'] : undefined;
 }
 
 /** An error that the CLI prints without a stack trace. */

@@ -38,7 +38,7 @@ The handler gets events only after a person's `sync` has recorded it in `harness
 | `skill` | The agent loads a skill. Claude Code only. |
 | `session` | A session starts or resumes |
 
-A `run` event's `outcome` is `ok` for exit `0`, `answer` for an exit code that the script lists in its `answers`, and `failed` otherwise. A lint that exits `1` for "found problems" lists `"answers": [1]` next to its `usage`, so its findings do not count as failures. Count errors from `outcome` `failed`, not from a non-zero `exit`.
+A `run` event's `outcome` is `ok` for exit `0`, `answer` for an exit code that the script lists in its `answers`, and `failed` otherwise. It is `refused` when the runner refused the script before it started, such as when the installed version differs from the lock: such an event has no `exit`. A lint that exits `1` for "found problems" lists `"answers": [1]` next to its `usage`, so its findings do not count as failures. Count errors from `outcome` `failed`, not from a non-zero `exit`.
 
 `run`, `help` and `why` events carry `outside: true` when an agent runs them from another folder with `-C`. Leave them out when you look for sessions whose hooks are missing.
 

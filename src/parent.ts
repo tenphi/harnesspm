@@ -5,11 +5,11 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { applyEntries, emptyEntries, type ExecEntries, type HookEntry, type Targets } from './exec-outputs.ts';
+import { applyEntries, emptyEntries, ifConditions, type ExecEntries, type HookEntry, type Targets } from './exec-outputs.ts';
 import { claudeJsonFile, harnesspmHome } from './homes.ts';
 import { claudeImport } from './outputs.ts';
 import { blockRange, CLAUDE_IMPORT, removeBlock, upsertBlock, wrapBlock } from './render.ts';
-import { NPX_ANY, compareVersions, gitExcludeFile, installedCli, isFile, isRecord, listDir, readJsonIfExists, readTextIfExists, realpath, shellWord, writeIfChanged } from './util.ts';
+import { NPX_ANY, atLeast, cliGuard, gitExcludeFile, installedCli, installedVersion, isFile, listDir, posixShell, readTextIfExists, realpath, shellWord, writeIfChanged } from './util.ts';
 
 const CONFIG_FILE = 'harnesspm.json';
 
@@ -81,23 +81,30 @@ export function parentToSync(dir: string): boolean {
  */
 function parentRunner(projectDir: string): string {
   const cli = process.platform === 'win32' ? undefined : installedCli(projectDir);
-  const pkg = cli !== undefined ? readJsonIfExists(path.join(path.dirname(cli), '..', 'package.json')) : undefined;
-  const version = isRecord(pkg) && typeof pkg['version'] === 'string' ? pkg['version'] : undefined;
-  const local = version !== undefined && !version.includes('-') && compareVersions(version, PARENT_HOOKS_SINCE) >= 0;
-  return `${local ? `node ${shellWord(cli!)}` : NPX_ANY} -C ${commandWord(projectDir)}`;
+  const local = cli !== undefined && atLeast(installedVersion(cli), PARENT_HOOKS_SINCE);
+  return `${local ? `${posixShell() ? `${cliGuard(cli)} ` : ''}node ${shellWord(cli)}` : NPX_ANY} -C ${commandWord(projectDir)}`;
 }
 
 /**
  * The project's hooks as the parent folder runs them: the same events and matchers, with `-C <project>` after the runner.
  * `runner` is the prefix that the project's own hook commands start with. Permissions, MCP servers and sub-agents stay in
- * the project: they name commands and files that only work from there.
+ * the project: they name commands and files that only work from there. A notice that the hooks are off names the
+ * project already, so it moves as it is.
  */
 export function parentEntries(team: ExecEntries, projectDir: string, runner: string): ExecEntries {
   const entries = emptyEntries();
   const prefix = parentRunner(projectDir);
+  // The notice is about the CLI file, so it moves only where the hooks start that file.
+  const local = !prefix.startsWith(`${NPX_ANY} `);
   const move = (hooks: HookEntry[]): HookEntry[] =>
-    hooks.filter((h) => h.command.startsWith(`${runner} `)).map((h) => ({ ...h, command: `${prefix} ${h.command.slice(runner.length + 1)}` }));
-  entries.claude.hooks = move(team.claude.hooks);
+    hooks.flatMap((h) => (h.notice ? (local ? [h] : []) : h.command.startsWith(`${runner} `) ? [{ ...h, command: `${prefix} ${h.command.slice(runner.length + 1)}` }] : []));
+  entries.claude.hooks = move(team.claude.hooks).flatMap((h) => {
+    // Every other repository's file edit would start this hook too. An `if` condition for the project's folder ends
+    // such a call before any process starts, where the hook has no conditions of its own (spec 4.10).
+    if (h.if !== undefined || h.notice) return [h];
+    const conditions = ifConditions(h.event, h.matcher, realOrSame(projectDir), ['/**']);
+    return conditions === undefined ? [h] : conditions.map((condition) => ({ ...h, if: condition }));
+  });
   entries.codex.hooks = move(team.codex.hooks);
   return entries;
 }

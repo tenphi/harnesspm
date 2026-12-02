@@ -33,7 +33,7 @@ harnesspm adds a handler file inside the project to `.git/info/exclude` when it 
 
 | Type | When | Fields beyond the common ones |
 | --- | --- | --- |
-| `run` | `harnesspm run` finishes a script. A hook's script is a `run` with caller `hook`. | `unit`, `package`, `version`, `exit`, `outcome`, `duration` (ms) |
+| `run` | `harnesspm run` finishes a script, or refuses it ([5.1](05-executables.md#51-scripts)). A hook's script is a `run` with caller `hook`. A hook's call that its `paths` skip is not a run ([5.2](05-executables.md#hooks-for-some-files)). | `unit`, `package`, `version`, `exit`, `outcome`, `duration` (ms). A refused run has no `exit` or `duration`. |
 | `mcp` | `harnesspm mcp` starts an MCP server. | `unit`, `package`, `version` |
 | `sync` | `harnesspm sync` writes the outputs. `--check` and runs with `CI=true` send nothing: every CI job runs an install, and so a sync. | `packages` (name and version), `added`, `removed` and `changed` (unit IDs since the last lock), `pending` (packages whose executable units wait for trust), and when the agent's model held entries back ([6.2](06-trust.md#62-trusting-a-package), rule 4): `held` (the entries as `sync` prints them, without the `-C <path>` of a hook above the project) and `reason` (what differs from the reviewed state) |
 | `why` | `harnesspm why` finds a unit. | `unit`, `package`, `version` |
@@ -49,8 +49,9 @@ A `run` event's `outcome` says what its `exit` means for that tool:
 | `ok` | Exit `0`. |
 | `answer` | The exit code is one of the script's **answers** ([5.1](05-executables.md#51-scripts)): the tool did its job and its answer is "no", such as a lint that found problems, a check that failed or a hook that blocks the agent. |
 | `failed` | Any other exit code, and every run that a signal ended, whatever its answers. Such a run has `exit` `1`. |
+| `refused` | The runner refused the script before it started: its package is not trusted, the installed version differs from the lock, or nobody approved a `"pin"` version. A hook's refusal counts each call, also the ones that say nothing to the agent. A hook whose CLI file is missing sends nothing: nothing runs that could send an event ([5.2](05-executables.md#hooks-that-cannot-run)). |
 
-A run without an exit code has no `outcome`. A script without `answers` reports every non-zero exit as `failed`.
+A run without an exit code and not refused has no `outcome`. A script without `answers` reports every non-zero exit as `failed`.
 
 Every event has these fields:
 
@@ -99,7 +100,7 @@ Codex reads files and skills through shell commands. harnesspm cannot map a shel
 
 A hook MUST never make the agent wait. The hooks are asynchronous, and the command is fast:
 
-1. It is `node <project>/node_modules/@harnesspm/cli/dist/cli.js track --agent <agent>`, an absolute path in a per-machine file, with the prefix of package hooks ([5.2](05-executables.md#52-hooks)). npx costs about 0.4 seconds per call. Without an installed harnesspm, or on Windows, harnesspm writes `npx -y @harnesspm/cli track …`.
+1. It is `node <project>/node_modules/@harnesspm/cli/dist/cli.js track --agent <agent>`, an absolute path in a per-machine file, with the prefix of package hooks and its test for the file ([5.2](05-executables.md#hooks-that-cannot-run)). npx costs about 0.4 seconds per call. Without an installed harnesspm, or on Windows, harnesspm writes `npx -y @harnesspm/cli track …`.
 2. `track` reads the hook's JSON from stdin. It maps the file path, or the skill name, to units with an index that `sync` writes to `node_modules/.harnesspm/telemetry.json`. The index lists the rule files, generated rules and docs indexes, and the skill and docs folders, of each package, with its [docs copy](04-outputs.md#43-project-outputs), so a read of a copied page counts for the package's docs; each workspace's `AGENTS.md`, with the always-on rules its managed block names; and the repository, so a hook never asks git.
 3. It hands the events off as in [14.3](#143-sending), and exits `0` at once without printing.
 

@@ -152,7 +152,7 @@ The runner sets `PLUGIN_ROOT`, `PLUGIN_DATA`, `HARNESSPM_PROJECT_DIR` and `HARNE
 {
   "hooks": {
     "PostToolUse": [
-      { "id": "check-styles", "matcher": { "claude": "Edit|Write" }, "run": "check-styles", "timeout": 30 }
+      { "id": "check-styles", "matcher": { "claude": "Edit|Write" }, "run": "check-styles", "paths": ["**/*.{ts,tsx}"], "timeout": 30 }
     ]
   }
 }
@@ -163,6 +163,7 @@ The runner sets `PLUGIN_ROOT`, `PLUGIN_DATA`, `HARNESSPM_PROJECT_DIR` and `HARNE
 | `id` | Yes | The unit name. |
 | `run` | Yes | A script name from `scripts`. |
 | `matcher` | No | A string for both agents, or an object with `claude` and `codex` keys. |
+| `paths` | No | Patterns from the project root, as a rule's `paths`. The hook runs only for a tool call about a matching file, or one that names no file. Claude Code then starts no process for other files. For `PreToolUse`, `PostToolUse` and `PermissionRequest`. Keep the patterns apart, such as by file extension: in Claude Code, a file that matches two of them runs the hook twice. |
 | `timeout` | No | Seconds. |
 
 Events: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PreCompact`, `PostCompact`, `SubagentStart`, `SubagentStop`, `Stop`. A hook script reads the agent's JSON on stdin, exits `0` to continue and `2` to block, with the reason on stderr.

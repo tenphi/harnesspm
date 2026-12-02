@@ -62,6 +62,7 @@ const git = (dir: string, ...args: string[]): void => {
 const json = (file: string): Record<string, any> => JSON.parse(fs.readFileSync(file, 'utf8'));
 const settings = (dir: string): Record<string, any> => (fs.existsSync(path.join(dir, '.claude/settings.local.json')) ? json(path.join(dir, '.claude/settings.local.json')) : {});
 const commands = (dir: string, event: string): string[] => (settings(dir).hooks?.[event] ?? []).flatMap((g: { hooks: { command: string }[] }) => g.hooks.map((h) => h.command));
+const conditions = (dir: string, event: string): (string | undefined)[] => (settings(dir).hooks?.[event] ?? []).flatMap((g: { hooks: { if?: string }[] }) => g.hooks.map((h) => h.if));
 const events = (dir: string): Record<string, any>[] => (fs.existsSync(path.join(dir, EVENTS)) ? read(dir, EVENTS).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
 /** Sets the version of the harnesspm stand-in that `installCli` wrote. */
@@ -79,9 +80,11 @@ test('S20: sync in a folder above projects writes their hooks with -C, and a blo
   assert.match(result.stdout, /Sessions that start here get the hooks of 2 projects below: app, lib\. Updated/);
 
   // The project's hooks and telemetry hooks, started for the project with -C. Its CLI predates parent hooks, so npx.
+  // An edit hook gets an `if` condition per tool for the project's folder, so other repositories' edits start nothing.
   const at = `${NPX} -C ${app}`;
-  assert.deepEqual(commands(root, 'PostToolUse'), [`${at} run --agent claude kit:check-styles`, `${at} track --agent claude`]);
-  assert.deepEqual(commands(root, 'SessionStart'), [`${at} track --agent claude`]);
+  assert.deepEqual(commands(root, 'PostToolUse'), [`${at} run --agent claude kit:check-styles`, `${at} run --agent claude kit:check-styles`, `${at} track --agent claude`]);
+  assert.deepEqual(conditions(root, 'PostToolUse'), [`Edit(/${app}/**)`, `Write(/${app}/**)`, undefined]);
+  assert.deepEqual(commands(root, 'SessionStart'), [`${at} track --agent claude`], 'npx needs no CLI file, so no notice about one');
   assert.deepEqual(commands(root, 'InstructionsLoaded'), [`${at} track --agent claude`]);
   assert.equal(settings(root).permissions, undefined, 'allow rules name commands that work in the project only');
   const codex = json(path.join(root, '.codex/hooks.json')).hooks;
@@ -153,14 +156,18 @@ test("S20: a project's own sync keeps its entries in a folder above it current, 
   // After an upgrade to a harnesspm that runs parent hooks, the project's sync switches them to its installed CLI file.
   cliVersion(app, '0.11.0');
   const cli = path.join(app, 'node_modules/@harnesspm/cli/dist/cli.js');
+  const node = `[ -f ${cli} ] || exit 0; node ${cli} -C ${app}`;
   assert.equal(run(app, 'sync').status, 0);
-  assert.deepEqual(commands(root, 'SessionStart'), [`node ${cli} -C ${app} track --agent claude`]);
-  assert.deepEqual(commands(root, 'PostToolUse'), [`node ${cli} -C ${app} run --agent claude kit:check-styles`, `node ${cli} -C ${app} track --agent claude`]);
+  // The notice that the hooks are off while the CLI file is missing names the project (#106).
+  const notice = `[ -f ${cli} ] || echo 'harnesspm: the hooks of ${app} are off until its dependencies are installed.'`;
+  assert.deepEqual(commands(root, 'SessionStart'), [`${node} track --agent claude`, notice]);
+  assert.deepEqual(commands(root, 'PostToolUse'), [`${node} run --agent claude kit:check-styles`, `${node} run --agent claude kit:check-styles`, `${node} track --agent claude`]);
 
-  // A hook that the package drops leaves the folder too; the telemetry hooks stay.
+  // A hook that the package drops leaves the folder too, and so does the notice; the telemetry hooks stay.
   fs.rmSync(path.join(app, 'node_modules/@acme/kit/harness/dev.harnesspm/hooks.json'));
   run(app, 'sync');
-  assert.deepEqual(commands(root, 'PostToolUse'), [`node ${cli} -C ${app} track --agent claude`]);
+  assert.deepEqual(commands(root, 'PostToolUse'), [`${node} track --agent claude`]);
+  assert.deepEqual(commands(root, 'SessionStart'), [`${node} track --agent claude`]);
   assert.match(read(root, 'AGENTS.md'), new RegExp(`\`lib\`: \`${lib}\``), 'the block still names every project');
 });
 

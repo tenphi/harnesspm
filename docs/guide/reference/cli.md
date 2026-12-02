@@ -27,7 +27,7 @@ The npm package is `@harnesspm/cli`. The command it installs is `harnesspm`. `np
 | `harnesspm doctor` | The same report. Exits `1` when a check fails. |
 | `harnesspm why <ID>` | A unit's owner, source, repository and whether it is editable. For a script, also its command and trust. It also finds a unit of your project entries from any folder. |
 | `harnesspm approve [<package>]` | The person's step: writes what an agent could not grant, such as the hooks and allow rules of a package just added to `trust`, and approves a `"pin"` package's new version. A person runs it. |
-| `harnesspm run [--agent <agent>] <plugin>:<script> [-- args]` | Runs a script of a trusted package, at the version in the lock, in the current folder. Without an install, it runs the script from the fetched packages, and says what is missing when there are none. |
+| `harnesspm run [--agent <agent> [--paths <patterns>]] <plugin>:<script> [-- args]` | Runs a script of a trusted package, at the version in the lock, in the current folder. Without an install, it runs the script from the fetched packages, and says what is missing when there are none. |
 | `harnesspm fetch` | Downloads only the harness packages in the lock and checks their integrity. Runs no package code. For jobs that do not install dependencies. |
 | `harnesspm help` | Inside a project, or with `-C`, the project's packages, one line each, across its workspaces. Fetches first when the project has neither an install nor fetched packages. Elsewhere, every command, as `--help` prints. |
 | `harnesspm help <package \| rule ID \| tool>` | A package by its npm or plugin name: its rules in full with the project's patches, docs index, tools with their usage, run command and whether they run without a prompt, MCP servers, skills and hooks. A rule ID: that rule. A tool, `<plugin>:<script>`: its description, `usage` and run command, without running it. Works without an install, and sends a `help` event when telemetry is on. |
@@ -75,4 +75,4 @@ People do not need these.
 | --- | --- |
 | `0` | Success. Pending trust is not an error. |
 | `1` | Error: an invalid harness, a failed check. |
-| `2` | `harnesspm run` refused a script. When a hook calls it, `2` also blocks the event. |
+| `2` | `harnesspm run` refused a script. A hook's call exits `0` instead, and the agent hears the refusal once per session. |

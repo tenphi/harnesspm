@@ -56,7 +56,7 @@ The command that a task starts with prints the next step in turn: `init` its rep
 | `harnesspm doctor` | The same report. Exits `1` when a check fails; what waits for a person does not fail. |
 | `harnesspm why <ID>` | Owner, source, repository and whether the unit is editable ([08-improving.md](08-improving.md#81-find-the-source)). Works for every unit ID ([2.8](02-package-format.md#28-unit-ids)), also for a unit of a project entry that does not apply here ([8.1](08-improving.md#81-find-the-source)). For a script, also the command that runs it; for a script, hook, MCP server or sub-agent of a dependency, whether its package is trusted. |
 | `harnesspm approve [<package>]` | The person's step. Writes the entries that a model run held back, and the tools of a package that a person just added to `trust`, then records a `"pin"` package's new version as approved in the lock. It syncs as a person's `sync` does. A person runs it, not an agent. |
-| `harnesspm run [--agent <agent>] <plugin>:<script> [-- args]` | Runs a script ([05-executables.md](05-executables.md#51-scripts)) in the caller's folder. Hooks pass `--agent`, which sets `HARNESSPM_AGENT`. Without an install, it runs the script from the [fetched packages](01-overview.md#15-terms). When there are none, it says so and names `fetch` and the install, not `No script`. |
+| `harnesspm run [--agent <agent> [--paths <patterns>]] <plugin>:<script> [-- args]` | Runs a script ([05-executables.md](05-executables.md#51-scripts)) in the caller's folder. Hooks pass `--agent`, which sets `HARNESSPM_AGENT`, and `--paths` for a hook with `paths`: the patterns, joined by commas, that the file in the hook's JSON must match ([5.2](05-executables.md#hooks-for-some-files)). Without an install, it runs the script from the [fetched packages](01-overview.md#15-terms). When there are none, it says so and names `fetch` and the install, not `No script`. |
 | `harnesspm fetch` | Downloads only the harness packages in the lock, without a full install, and checks their integrity ([04-outputs.md](04-outputs.md#42-stable-package-paths)). Writes their docs copies, which search tools find ([4.3](04-outputs.md#43-project-outputs), note 8). For review bots and CI jobs that do not install dependencies, and for a clone that an agent uses without installing it. |
 | `harnesspm help` | Inside a project, or with `-C`, the project's packages, one line each ([below](#the-project-in-help)), and a pointer to `--help`. Elsewhere, every command, as `--help` prints. |
 | `harnesspm help <package \| rule ID \| tool>` | A package's rules, docs, tools, MCP servers, skills and hooks in full, one rule, or a tool's usage and run command ([below](#help-for-a-package-a-rule-or-a-tool)). Needs no install. |
@@ -186,7 +186,7 @@ npx -y @harnesspm/cli update
 | --- | --- |
 | `0` | Success. Pending trust is not an error. |
 | `1` | Error: invalid harness, failed check. |
-| `2` | `harnesspm run` refused a script ([05-executables.md](05-executables.md#51-scripts)). When a hook calls it, `2` also blocks the event: harnesspm fails closed. |
+| `2` | `harnesspm run` refused a script ([05-executables.md](05-executables.md#51-scripts)). A hook's call (`--agent`) exits `0` instead, and the agent hears the refusal once per session: `2` would block every call the hook matches, also the install that fixes it. |
 
 ## 10.5 The report
 

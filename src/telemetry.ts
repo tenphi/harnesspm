@@ -179,7 +179,8 @@ export function commandCaller(agentFlag?: string, env: NodeJS.ProcessEnv = proce
   return { caller: value, agent, session: agentSession(agent, env) };
 }
 
-export type RunOutcome = 'ok' | 'answer' | 'failed';
+/** What a run's exit means (spec 14.2). `refused`: the runner refused the script, which never started (spec 5.1). */
+export type RunOutcome = 'ok' | 'answer' | 'failed' | 'refused';
 
 /**
  * What a run's exit code means (spec 14.2): `ok` for 0, `answer` for a code the tool lists in `answers`, `failed` for
