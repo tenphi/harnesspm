@@ -90,10 +90,13 @@ function patternSource(pattern: string): string {
       source += '[^/]*';
       while (pattern[i + 1] === '*') i++;
     } else if (c === '?') source += '[^/]';
-    else if (c === '[' && pattern.indexOf(']', i + 2) > 0) {
-      const end = pattern.indexOf(']', i + 2);
-      const body = pattern.slice(i + 1, end);
-      source += `[${body.startsWith('!') ? `^${body.slice(1)}` : body}]`.replaceAll('\\', '\\\\');
+    else if (c === '[' && bracket(pattern, i) !== undefined) {
+      // A class, as in gitignore: `[!…]` negates it, and no class matches `/`.
+      const end = bracket(pattern, i)!;
+      const negated = /^[!^]/.test(pattern.slice(i + 1, end));
+      // A `]` first is a plain character, which a regular expression needs escaped.
+      const body = pattern.slice(i + (negated ? 2 : 1), end).replace(/^\]/, '\\]');
+      source += negated ? `[^/${body}]` : `(?!/)[${body}]`;
       i = end;
     } else if (c === '\\' && i + 1 < pattern.length) {
       source += pattern[i + 1]!.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
@@ -103,10 +106,31 @@ function patternSource(pattern: string): string {
   return source;
 }
 
+/** The end of a class that starts at `start`, `[abc]` or `[!abc]`, or undefined when the `[` is a plain character. */
+function bracket(pattern: string, start: number): number | undefined {
+  const first = /[!^]/.test(pattern[start + 1] ?? '') ? start + 2 : start + 1;
+  const end = pattern.indexOf(']', first + 1);
+  return end > first ? end : undefined;
+}
+
+function pathsRegExp(patterns: string[]): RegExp {
+  return new RegExp(`^(?:${patterns.flatMap(expandBraces).map((p) => patternSource(rootPattern(p))).join('|')})$`);
+}
+
 /** Whether `rel`, a path from the project root with `/` separators, matches one of the hook's patterns. */
 export function matchesPaths(rel: string, patterns: string[]): boolean {
-  const sources = patterns.flatMap(expandBraces).map((p) => patternSource(rootPattern(p)));
-  return sources.length > 0 && new RegExp(`^(?:${sources.join('|')})$`).test(rel);
+  return patterns.length > 0 && pathsRegExp(patterns).test(rel);
+}
+
+/** What is wrong with a pattern, for `check`, or undefined when nothing is. */
+export function patternProblem(pattern: string): string | undefined {
+  if (/(?:^|[^\\])(?:\\\\)*\\$/.test(pattern)) return 'ends with a backslash';
+  try {
+    pathsRegExp([pattern]);
+    return undefined;
+  } catch (error) {
+    return (error as Error).message;
+  }
 }
 
 let input: Buffer | undefined;
@@ -176,9 +200,19 @@ export function skipsHook(projectDir: string, data: Buffer, options: { paths?: s
   if (options.paths === undefined && !options.outside) return false;
   const file = namedFile(data);
   if (file === undefined) return false;
-  if (!within(projectDir, file)) return true;
-  const rel = path.relative(realish(projectDir), realish(file));
-  return options.paths !== undefined && !matchesPaths(rel.split(path.sep).join('/'), options.paths);
+  // The file as the agent names it, and through its links: a link inside the project, such as a shared folder, or a
+  // project opened through a link, must not skip a call that an `if` condition let through.
+  const rels = [...new Set([path.relative(path.resolve(projectDir), file), path.relative(realish(projectDir), realish(file))])].filter(
+    (rel) => rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)),
+  );
+  if (rels.length === 0) return true;
+  if (options.paths === undefined) return false;
+  try {
+    return !rels.some((rel) => matchesPaths(rel.split(path.sep).join('/'), options.paths!));
+  } catch {
+    // A pattern that is not valid (`check` reports it) skips nothing.
+    return false;
+  }
 }
 
 /** The options of `run` and `mcp` before the unit: `--agent <agent>`, and for hooks `--paths <patterns>`. */

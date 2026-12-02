@@ -200,13 +200,22 @@ function dispatch(argvIn: string[], { add, approve, check, doctor, fetch, init, 
   }
 }
 
+/** Whether a hook's call ends before harnesspm loads the rest. Anything unexpected goes on to `run`, which decides. */
+function skipsNow(): boolean {
+  try {
+    return skipsHookCall(process.argv.slice(2));
+  } catch {
+    return false;
+  }
+}
+
 // Agent hooks call `harnesspm track` on every matching tool call, so it loads only what it needs (spec 14.4). A hook in a
 // folder above the project names the project with `-C <dir>` (spec 4.10).
 const tracked = process.argv[2] === 'track' ? 3 : process.argv[2] === '-C' && process.argv[4] === 'track' ? 5 : 0;
 if (tracked > 0) {
   const { track } = await import('./telemetry.ts');
   process.exitCode = track(process.argv.slice(tracked), tracked === 5 ? path.resolve(process.argv[3]!) : undefined);
-} else if (skipsHookCall(process.argv.slice(2))) {
+} else if (skipsNow()) {
   // A hook's call about a file that its `paths` or its project rule out ends before harnesspm resolves anything (spec 5.2).
   process.exitCode = 0;
 } else {

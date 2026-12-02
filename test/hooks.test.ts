@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { expandBraces, joinPaths, matchesPaths, splitPaths } from '../src/hook-filter.ts';
-import { installRealCli, installPackage, project, read, run, runHook, runInput, runWith, writeFiles } from './helpers.ts';
+import { installCli, installRealCli, installPackage, project, read, run, runHook, runInput, runWith, writeFiles } from './helpers.ts';
 
 const MODEL = { AI_AGENT: 'claude-code_2-1-334_agent', CLAUDECODE: '1' };
 const EVENTS = '.harnesspm/events.jsonl';
@@ -68,6 +68,11 @@ test('paths: patterns from the project root, as rules read them, with braces', (
     ['filec.ts', 'file[!ab].ts', true],
     ['axb.ts', 'a.b.ts', false],
     ['a,b.md', 'a\\,b.md', true],
+    ['a/b.ts', 'a[/]b.ts', false],
+    ['x/', 'x[!a]', false],
+    ['x-', 'x[\\-a]', true],
+    ['xb', 'x[\\-a]', false],
+    ['x]', 'x[]a]', true],
   ];
   for (const [rel, pattern, expected] of cases) assert.equal(matchesPaths(rel, [pattern]), expected, `${rel} against ${pattern}`);
 });
@@ -104,10 +109,21 @@ test('#105: a hook with paths gets an `if` condition per tool and pattern in Cla
   assert.equal(ran('README.md'), '');
   assert.equal(ran('src/docs/intro.md'), '', 'a pattern with a leading / matches at the root only');
   assert.equal(ran('/etc/hosts'), '', 'a file outside the project matches no pattern');
+  // A folder linked into the project matches by its name in the project and by where it leads, as `if` may see either.
+  fs.mkdirSync(path.join(root, 'packages/shared'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'apps'), { recursive: true });
+  fs.symlinkSync(path.join(root, 'packages/shared'), path.join(root, 'apps/shared'));
+  const linked = (file: string, patterns: string): string =>
+    runHook(root, `[ -f ${cli} ] || exit 0; node ${cli} run --agent codex --paths '${patterns}' kit:check`, edit(root, file)).stdout.trim();
+  assert.equal(linked('apps/shared/a.md', '/apps/**'), 'checked apps/shared/a.md');
+  assert.equal(linked('apps/shared/a.md', '/packages/**'), 'checked apps/shared/a.md');
+  assert.equal(linked('apps/shared/a.md', '/docs/**'), '');
+  // A pattern that is not valid skips nothing: `check` reports it.
+  assert.equal(linked('README.md', 'src/[z-a]*.ts'), 'checked README.md');
   // A call that names no file, such as a Codex apply_patch, goes on: the script decides.
   assert.equal(runHook(root, command, JSON.stringify({ session_id: 's', tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch' } })).stdout.trim(), 'checked nothing');
   // A skipped call is not a run.
-  assert.deepEqual(events(dir).filter((e) => e.type === 'run').map((e) => e.outcome), ['ok', 'ok', 'ok']);
+  assert.deepEqual(events(dir).filter((e) => e.type === 'run').map((e) => e.outcome), ['ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
 });
 
 test('#105: a skipped call ends before harnesspm resolves the project', () => {
@@ -152,6 +168,8 @@ test('#105: check reports paths that are not a list of patterns, and paths on an
   assert.match(write(hooksJson('**/*.ts')), /hook "check": "paths" must be a list of patterns/);
   assert.match(write(hooksJson([])), /hook "check": "paths" must be a list of patterns/);
   assert.match(write(hooksJson(['**/*.ts'], 'SessionStart')), /hook "check" has "paths", but SessionStart names no file: only PreToolUse, PostToolUse, PermissionRequest hooks take it/);
+  assert.match(write(hooksJson(['src/[z-a]*.ts'])), /hook "check": the pattern "src\/\[z-a\]\*\.ts" in "paths" is not valid: .*Range out of order/);
+  assert.match(write(hooksJson(['docs\\'])), /the pattern "docs\\" in "paths" is not valid: ends with a backslash/);
   assert.doesNotMatch(write(hooksJson(TS)), /paths/);
 });
 
@@ -210,4 +228,30 @@ test('#106: a refusal in a hook reaches the agent once per session as context, a
   assert.ok(refused.every((e) => e.outcome === 'refused' && e.unit === 'kit:scripts/check' && e.exit === undefined && e.duration === undefined), JSON.stringify(refused));
   assert.deepEqual(refused.map((e) => e.caller), ['hook', 'hook', 'hook', 'person']);
   assert.ok(fs.existsSync(cli));
+});
+
+test('#105: a harnesspm installed before --paths gets the `if` conditions only, and its hooks keep working', () => {
+  const dir = app();
+  const root = fs.realpathSync(dir);
+  // A newer harnesspm syncs, as from npx or in a folder above; the project's own install is older.
+  const cli = installCli(dir);
+  assert.equal(run(dir, 'sync').status, 0);
+  const claude = handlers(path.join(dir, '.claude/settings.local.json'), 'PostToolUse');
+  assert.equal(claude.length, 6, 'Claude Code still narrows the hook');
+  assert.ok(claude.every((h) => h.command === `[ -f ${cli} ] || exit 0; node ${cli} run --agent claude kit:check`), claude[0]!.command);
+  assert.equal(handlers(path.join(dir, '.codex/hooks.json'), 'PostToolUse')[0]!.command, `[ -f ${cli} ] || exit 0; node ${cli} run --agent codex kit:check`);
+  assert.ok(fs.existsSync(path.join(root, 'node_modules/@harnesspm/cli/dist/cli.js')));
+});
+
+test('#106: a login shell that reads no `[ … ] ||`, such as nushell, gets the commands without the test, and no notice', () => {
+  const dir = app();
+  const cli = installRealCli(dir);
+  const sync = runWith(dir, { SHELL: '/usr/bin/nu' }, 'sync');
+  assert.equal(sync.status, 0, sync.stderr);
+  assert.equal(handlers(path.join(dir, '.codex/hooks.json'), 'PostToolUse')[0]!.command, `node ${cli} run --agent codex --paths '**/*.{ts,tsx},/docs/*.md' kit:check`);
+  assert.deepEqual(handlers(path.join(dir, '.codex/hooks.json'), 'SessionStart'), []);
+  // A sync from a POSIX shell adds them again, and grants nothing new.
+  const model = runWith(dir, MODEL, 'sync');
+  assert.doesNotMatch(model.stdout, /cannot grant/);
+  assert.match(handlers(path.join(dir, '.codex/hooks.json'), 'PostToolUse')[0]!.command, /^\[ -f /);
 });

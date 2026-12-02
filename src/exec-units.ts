@@ -1,7 +1,7 @@
 // Scripts, hooks, MCP servers, permissions (spec chapter 5) and sub-agents (spec 2.6).
 import * as path from 'node:path';
 import { parseFrontmatter } from './frontmatter.ts';
-import { TOOL_EVENTS } from './hook-filter.ts';
+import { patternProblem, TOOL_EVENTS } from './hook-filter.ts';
 import { NS, type HarnessPackage } from './manifest.ts';
 import { isFile, isRecord, listDir, readJson, readText } from './util.ts';
 
@@ -135,7 +135,15 @@ export function discoverExecUnits(pkg: HarnessPackage, problems: string[]): Exec
             problems.push(`hooks.json: hook "${def['id']}": "paths" must be a list of patterns, such as ["**/*.ts", "**/*.tsx"]`);
           } else if (!TOOL_EVENTS.includes(event)) {
             problems.push(`hooks.json: hook "${def['id']}" has "paths", but ${event} names no file: only ${TOOL_EVENTS.join(', ')} hooks take it`);
-          } else validPaths = paths as string[];
+          } else {
+            const wrong = (paths as string[]).flatMap((p) => {
+              const problem = patternProblem(p);
+              return problem !== undefined ? [`hooks.json: hook "${def['id']}": the pattern "${p}" in "paths" is not valid: ${problem}`] : [];
+            });
+            problems.push(...wrong);
+            // A hook whose patterns cannot be read runs for every file, as without them.
+            if (wrong.length === 0) validPaths = paths as string[];
+          }
         }
         hooks.push({
           kind: 'hooks',

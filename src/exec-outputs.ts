@@ -72,7 +72,7 @@ export function ifConditions(event: string, matcher: string | undefined, root: s
   if (process.platform === 'win32' || !TOOL_EVENTS.includes(event)) return undefined;
   const tools = fileTools(matcher);
   if (tools === undefined || !root.startsWith('/') || /[*?[\]{}()\\!#\s]/.test(root)) return undefined;
-  const rules = patterns.flatMap(expandBraces).map(rootPattern);
+  const rules = [...new Set(patterns.flatMap(expandBraces).map(rootPattern))];
   if (rules.some((p) => /[()]/.test(p))) return undefined;
   const base = root.endsWith('/') ? root.slice(0, -1) : root;
   return tools.flatMap((tool) => rules.map((p) => `${tool}(/${base}/${p})`));
@@ -191,13 +191,13 @@ export function desiredEntries(
       const entry: HookEntry = {
         event: hook.event,
         ...(matcher !== undefined ? { matcher } : {}),
-        command: `${runner.shell} run --agent ${agent}${pathsFlag(hook.paths)} ${hook.pkg.plugin}:${hook.run}`,
+        command: `${runner.shell} run --agent ${agent}${pathsFlag(runner.paths ? hook.paths : undefined)} ${hook.pkg.plugin}:${hook.run}`,
         ...(hook.timeout !== undefined ? { timeout: hook.timeout } : {}),
       };
       // Claude Code starts no process for a call that no `if` condition matches. The runner checks `paths` again.
       const conditions = agent === 'claude' && hook.paths !== undefined && where.root !== undefined ? ifConditions(hook.event, matcher, where.root, hook.paths) : undefined;
       for (const condition of conditions ?? [undefined]) entries[agent].hooks.push(condition !== undefined ? { ...entry, if: condition } : entry);
-      if (runner.cli !== undefined) guarded[agent] = runner.cli;
+      if (runner.guarded !== undefined) guarded[agent] = runner.guarded;
     }
   }
   if (where.root !== undefined) {

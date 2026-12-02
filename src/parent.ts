@@ -9,7 +9,7 @@ import { applyEntries, emptyEntries, ifConditions, type ExecEntries, type HookEn
 import { claudeJsonFile, harnesspmHome } from './homes.ts';
 import { claudeImport } from './outputs.ts';
 import { blockRange, CLAUDE_IMPORT, removeBlock, upsertBlock, wrapBlock } from './render.ts';
-import { NPX_ANY, cliGuard, compareVersions, gitExcludeFile, installedCli, isFile, isRecord, listDir, readJsonIfExists, readTextIfExists, realpath, shellWord, writeIfChanged } from './util.ts';
+import { NPX_ANY, atLeast, cliGuard, gitExcludeFile, installedCli, installedVersion, isFile, listDir, posixShell, readTextIfExists, realpath, shellWord, writeIfChanged } from './util.ts';
 
 const CONFIG_FILE = 'harnesspm.json';
 
@@ -81,10 +81,8 @@ export function parentToSync(dir: string): boolean {
  */
 function parentRunner(projectDir: string): string {
   const cli = process.platform === 'win32' ? undefined : installedCli(projectDir);
-  const pkg = cli !== undefined ? readJsonIfExists(path.join(path.dirname(cli), '..', 'package.json')) : undefined;
-  const version = isRecord(pkg) && typeof pkg['version'] === 'string' ? pkg['version'] : undefined;
-  const local = version !== undefined && !version.includes('-') && compareVersions(version, PARENT_HOOKS_SINCE) >= 0;
-  return `${local ? `${cliGuard(cli!)} node ${shellWord(cli!)}` : NPX_ANY} -C ${commandWord(projectDir)}`;
+  const local = cli !== undefined && atLeast(installedVersion(cli), PARENT_HOOKS_SINCE);
+  return `${local ? `${posixShell() ? `${cliGuard(cli)} ` : ''}node ${shellWord(cli)}` : NPX_ANY} -C ${commandWord(projectDir)}`;
 }
 
 /**
@@ -104,7 +102,7 @@ export function parentEntries(team: ExecEntries, projectDir: string, runner: str
     // Every other repository's file edit would start this hook too. An `if` condition for the project's folder ends
     // such a call before any process starts, where the hook has no conditions of its own (spec 4.10).
     if (h.if !== undefined || h.notice) return [h];
-    const conditions = ifConditions(h.event, h.matcher, projectDir, ['/**']);
+    const conditions = ifConditions(h.event, h.matcher, realOrSame(projectDir), ['/**']);
     return conditions === undefined ? [h] : conditions.map((condition) => ({ ...h, if: condition }));
   });
   entries.codex.hooks = move(team.codex.hooks);

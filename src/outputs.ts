@@ -561,6 +561,13 @@ export function computePlan(team: Resolution | undefined, full: Resolution, opti
   const teamExec = team ? desiredEntries(full, new Set(full.packages.filter((p) => p.layer !== 'added')), trust, { ...agentDirs, npx: () => [NPX_ANY, NPX_BARE], runner: () => teamRunner }) : undefined;
   const addedExec = desiredEntries(full, new Set(full.packages.filter(isRepoAdded)), trust, { ...agentDirs, npx: () => [NPX_ANY], runner: () => addedRunner });
   warnings.push(...(teamExec?.warnings ?? []), ...addedExec.warnings);
+  // Both groups would write the same notice, and a group that stops wanting it would remove the other's: the team's wins.
+  if (teamExec) {
+    for (const agent of ['claude', 'codex'] as const) {
+      const team = new Set(teamExec[agent].hooks.filter((h) => h.notice).map((h) => h.command));
+      addedExec[agent].hooks = addedExec[agent].hooks.filter((h) => !h.notice || !team.has(h.command));
+    }
+  }
 
   // Telemetry's agent events (spec 14.4): harnesspm's own hooks, when the recorded handler and this machine allow them.
   let telemetryIndex: string | undefined;

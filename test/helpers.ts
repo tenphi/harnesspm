@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PATHS_SINCE } from '../src/util.ts';
 
 const CLI = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
 export const PLUGIN_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
@@ -100,7 +101,8 @@ export function runInput(cwd: string, env: Record<string, string>, input: string
 
 /** The environment of a person's command: the test's home folder and none of the agents' or CI's markers. */
 function cleanEnv(cwd: string, env: Record<string, string>): Record<string, string | undefined> {
-  const clean: Record<string, string | undefined> = { ...process.env, CI: '', AI_AGENT: '', CLAUDECODE: '', DO_NOT_TRACK: '', HOME: homeOf(cwd) };
+  // `SHELL` decides whether hook commands start with a shell test (spec 5.2), so every machine writes the same ones.
+  const clean: Record<string, string | undefined> = { ...process.env, CI: '', AI_AGENT: '', CLAUDECODE: '', DO_NOT_TRACK: '', HOME: homeOf(cwd), SHELL: '/bin/sh' };
   for (const key of ['HARNESSPM_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_REMOTE', 'CODEX_CI', 'CODEX_TOOL_CALL_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID']) delete clean[key];
   return { ...clean, ...env };
 }
@@ -121,10 +123,9 @@ export function runHook(cwd: string, command: string, input: string, env: Record
 
 /**
  * Installs harnesspm in `<dir>/node_modules` as a CLI file that runs this repository's CLI, so hook commands run end to
- * end. Returns the CLI file's path through the project's real path.
+ * end. Its version is the first that knows `run --paths`. Returns the CLI file's path through the project's real path.
  */
-export function installRealCli(dir: string): string {
-  const version = (JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+export function installRealCli(dir: string, version = PATHS_SINCE): string {
   writeFiles(dir, {
     'node_modules/@harnesspm/cli/package.json': JSON.stringify({ name: '@harnesspm/cli', version, type: 'module', bin: { harnesspm: 'dist/cli.js' } }),
     'node_modules/@harnesspm/cli/dist/cli.js': `import ${JSON.stringify(new URL('../src/cli.ts', import.meta.url).href)};\n`,
