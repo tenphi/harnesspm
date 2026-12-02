@@ -1,6 +1,7 @@
 // Scripts, hooks, MCP servers, permissions (spec chapter 5) and sub-agents (spec 2.6).
 import * as path from 'node:path';
 import { parseFrontmatter } from './frontmatter.ts';
+import { TOOL_EVENTS } from './hook-filter.ts';
 import { NS, type HarnessPackage } from './manifest.ts';
 import { isFile, isRecord, listDir, readJson, readText } from './util.ts';
 
@@ -35,6 +36,8 @@ export interface HookUnit {
   /** Matcher per agent. A missing agent means the hook is not written for it. Undefined value: every tool. */
   matchers: Partial<Record<Agent, string | undefined>>;
   run: string;
+  /** Patterns from the project root, as rules have: the hook runs only for a tool call about a matching file (spec 5.2). */
+  paths?: string[];
   timeout?: number;
   pkg: HarnessPackage;
 }
@@ -125,6 +128,15 @@ export function discoverExecUnits(pkg: HarnessPackage, problems: string[]): Exec
         }
         for (const agent of AGENTS) if (agent in matchers && !AGENT_EVENTS[agent].includes(event)) delete matchers[agent];
         if (Object.keys(matchers).length === 0) problems.push(`hooks.json: hook "${def['id']}" uses ${event}, which no agent it names supports`);
+        const paths = def['paths'];
+        let validPaths: string[] | undefined;
+        if (paths !== undefined) {
+          if (!Array.isArray(paths) || paths.length === 0 || !paths.every((p) => typeof p === 'string' && p.trim() !== '')) {
+            problems.push(`hooks.json: hook "${def['id']}": "paths" must be a list of patterns, such as ["**/*.ts", "**/*.tsx"]`);
+          } else if (!TOOL_EVENTS.includes(event)) {
+            problems.push(`hooks.json: hook "${def['id']}" has "paths", but ${event} names no file: only ${TOOL_EVENTS.join(', ')} hooks take it`);
+          } else validPaths = paths as string[];
+        }
         hooks.push({
           kind: 'hooks',
           id: `${pkg.plugin}:hooks/${def['id']}`,
@@ -132,6 +144,7 @@ export function discoverExecUnits(pkg: HarnessPackage, problems: string[]): Exec
           event,
           matchers,
           run: def['run'],
+          ...(validPaths !== undefined ? { paths: validPaths } : {}),
           ...(typeof def['timeout'] === 'number' ? { timeout: def['timeout'] } : {}),
           pkg,
         });

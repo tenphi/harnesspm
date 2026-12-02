@@ -98,13 +98,38 @@ export function runInput(cwd: string, env: Record<string, string>, input: string
   return runNode(cwd, env, input, CLI, ...args);
 }
 
+/** The environment of a person's command: the test's home folder and none of the agents' or CI's markers. */
+function cleanEnv(cwd: string, env: Record<string, string>): Record<string, string | undefined> {
+  const clean: Record<string, string | undefined> = { ...process.env, CI: '', AI_AGENT: '', CLAUDECODE: '', DO_NOT_TRACK: '', HOME: homeOf(cwd) };
+  for (const key of ['HARNESSPM_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_REMOTE', 'CODEX_CI', 'CODEX_TOOL_CALL_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID']) delete clean[key];
+  return { ...clean, ...env };
+}
+
 /** Runs a Node.js script as a person, with the test's home folder and none of the agents' or CI's markers. */
 export function runNode(cwd: string, env: Record<string, string>, input: string | undefined, script: string, ...args: string[]): RunResult {
-  const home = homeOf(cwd);
-  const clean: Record<string, string | undefined> = { ...process.env, CI: '', AI_AGENT: '', CLAUDECODE: '', DO_NOT_TRACK: '', HOME: home };
-  for (const key of ['HARNESSPM_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_REMOTE', 'CODEX_CI', 'CODEX_TOOL_CALL_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID']) delete clean[key];
-  const result = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8', env: { ...clean, ...env }, ...(input !== undefined ? { input } : {}) });
+  const result = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8', env: cleanEnv(cwd, env), ...(input !== undefined ? { input } : {}) });
   return { status: result.status ?? -1, stdout: result.stdout, stderr: result.stderr };
+}
+
+/** Runs a hook's command as agents do, through `sh -c`, with its JSON on stdin. `node` is the one that runs the tests. */
+export function runHook(cwd: string, command: string, input: string, env: Record<string, string> = {}): RunResult {
+  const clean = cleanEnv(cwd, env);
+  clean['PATH'] = `${path.dirname(process.execPath)}${path.delimiter}${clean['PATH'] ?? ''}`;
+  const result = spawnSync('sh', ['-c', command], { cwd, encoding: 'utf8', env: clean, input });
+  return { status: result.status ?? -1, stdout: result.stdout, stderr: result.stderr };
+}
+
+/**
+ * Installs harnesspm in `<dir>/node_modules` as a CLI file that runs this repository's CLI, so hook commands run end to
+ * end. Returns the CLI file's path through the project's real path.
+ */
+export function installRealCli(dir: string): string {
+  const version = (JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+  writeFiles(dir, {
+    'node_modules/@harnesspm/cli/package.json': JSON.stringify({ name: '@harnesspm/cli', version, type: 'module', bin: { harnesspm: 'dist/cli.js' } }),
+    'node_modules/@harnesspm/cli/dist/cli.js': `import ${JSON.stringify(new URL('../src/cli.ts', import.meta.url).href)};\n`,
+  });
+  return path.join(fs.realpathSync(dir), 'node_modules/@harnesspm/cli/dist/cli.js');
 }
 
 export function isLink(root: string, rel: string): boolean {

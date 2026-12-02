@@ -6,7 +6,8 @@ import { AGENTS, WIDENING_AGENT_KEYS, type Agent } from './exec-units.ts';
 import type { Lock } from './lock.ts';
 import { tomlString } from './render.ts';
 import { skillAuthor, type Resolution, type ResolvedPackage } from './resolve.ts';
-import { NPX_ANY, PACKAGE_NAMES, ensureDir, isFile, isRecord, readJsonIfExists, readTextIfExists, writeIfChanged, type Runner } from './util.ts';
+import { expandBraces, joinPaths, rootPattern, TOOL_EVENTS } from './hook-filter.ts';
+import { NPX_ANY, PACKAGE_NAMES, ensureDir, isFile, isRecord, readJsonIfExists, readTextIfExists, shellWord, writeIfChanged, type Runner } from './util.ts';
 
 export type Group = 'team' | 'added';
 
@@ -34,11 +35,57 @@ export function trustOf(pkg: ResolvedPackage, res: Resolution, lock: Lock | unde
 export interface HookEntry {
   event: string;
   matcher?: string;
+  /** Claude Code's `if`: one permission rule, such as `Edit(//app/**\/*.ts)`, that a tool call must match (spec 5.2). */
+  if?: string;
   command: string;
   timeout?: number;
   /** Runs in the background: the agent does not wait for it (spec 14.4). */
   async?: boolean;
+  /** harnesspm's own notice that the project's hooks are off. It runs no package code, so it grants nothing (spec 5.2). */
+  notice?: true;
 }
+
+/** Claude Code tools whose `if` pattern matches the file path. `MultiEdit` is legacy: current versions have no such tool. */
+const IF_TOOLS = ['Read', 'Edit', 'Write', 'NotebookEdit'];
+
+/**
+ * The tools of a Claude Code matcher that an `if` condition can narrow by file, or undefined when the matcher can match
+ * another tool: a regular expression, every tool, or a name such as `Bash`. A matcher of only letters, digits, `_`, `-`,
+ * spaces, `,` and `|` is a list of exact names.
+ */
+function fileTools(matcher: string | undefined): string[] | undefined {
+  if (matcher === undefined || !/^[\w\s,|-]+$/.test(matcher)) return undefined;
+  const names = matcher.split(/[|,]/).map((n) => n.trim()).filter((n) => n !== '');
+  if (names.some((n) => !IF_TOOLS.includes(n) && n !== 'MultiEdit')) return undefined;
+  const tools = IF_TOOLS.filter((t) => names.includes(t));
+  return tools.length > 0 ? tools : undefined;
+}
+
+/**
+ * Claude Code's `if` conditions for a hook that runs only for files in `root` that match `patterns`: one per tool and
+ * pattern, because `if` holds one rule and reads no braces (spec 5.2). `//` anchors a pattern at an absolute path, so
+ * the conditions hold wherever the session starts, also in a parent folder (spec 4.10). Undefined when no condition can
+ * say it: an event without a tool, a matcher that can match another tool, Windows, or a path that the rule syntax reads
+ * as a pattern.
+ */
+export function ifConditions(event: string, matcher: string | undefined, root: string, patterns: string[]): string[] | undefined {
+  if (process.platform === 'win32' || !TOOL_EVENTS.includes(event)) return undefined;
+  const tools = fileTools(matcher);
+  if (tools === undefined || !root.startsWith('/') || /[*?[\]{}()\\!#\s]/.test(root)) return undefined;
+  const rules = patterns.flatMap(expandBraces).map(rootPattern);
+  if (rules.some((p) => /[()]/.test(p))) return undefined;
+  const base = root.endsWith('/') ? root.slice(0, -1) : root;
+  return tools.flatMap((tool) => rules.map((p) => `${tool}(/${base}/${p})`));
+}
+
+/** The words that pass a hook's `paths` to the runner, which checks them where no `if` condition can (spec 5.2). */
+const pathsFlag = (paths: string[] | undefined): string => (paths !== undefined ? ` --paths ${shellWord(joinPaths(paths))}` : '');
+
+/** The text of the notice that a project's hooks are off, for `SessionStart` (spec 5.2). */
+export const offNotice = (projectDir: string): string => `harnesspm: the hooks of ${projectDir} are off until its dependencies are installed.`;
+
+/** A `SessionStart` entry that says, once per session, that the hooks are off while `cli` is missing (spec 5.2). */
+export const noticeEntry = (cli: string, text: string): HookEntry => ({ event: 'SessionStart', command: `[ -f ${shellWord(cli)} ] || echo ${shellWord(text)}`, notice: true });
 
 export interface ExecEntries {
   claude: { allow: string[]; deny: string[]; ask: string[]; hooks: HookEntry[]; mcp: Record<string, Record<string, unknown>> };
@@ -94,7 +141,14 @@ export function desiredEntries(
   res: Resolution,
   packages: Set<ResolvedPackage>,
   trust: (pkg: ResolvedPackage) => TrustState,
-  where: { claudeAgents: string; codexAgents: string; npx: (pkg: ResolvedPackage) => string[]; runner: (pkg: ResolvedPackage) => Runner },
+  where: {
+    claudeAgents: string;
+    codexAgents: string;
+    npx: (pkg: ResolvedPackage) => string[];
+    runner: (pkg: ResolvedPackage) => Runner;
+    /** The project's folder, as an absolute real path, for Claude Code's `if` conditions and the notice. None at user level. */
+    root?: string;
+  },
 ): ExecEntries {
   const entries = emptyEntries();
   const mine = <T extends { pkg: ResolvedPackage }>(units: T[]): T[] => units.filter((u) => packages.has(u.pkg));
@@ -123,21 +177,33 @@ export function desiredEntries(
       entries.codex.rules.push(codexRule(words, 'allow'));
     }
   }
+  // The CLI file whose absence turns the hooks off, per agent, for the notice (spec 5.2).
+  const guarded: Partial<Record<Agent, string>> = {};
   for (const hook of mine(res.hooks)) {
     if (!trust(hook.pkg).trusted) {
       pend(hook.pkg, 'hook');
       continue;
     }
+    const runner = where.runner(hook.pkg);
     for (const agent of AGENTS) {
       if (!(agent in hook.matchers)) continue;
       const matcher = hook.matchers[agent];
       const entry: HookEntry = {
         event: hook.event,
         ...(matcher !== undefined ? { matcher } : {}),
-        command: `${where.runner(hook.pkg).shell} run --agent ${agent} ${hook.pkg.plugin}:${hook.run}`,
+        command: `${runner.shell} run --agent ${agent}${pathsFlag(hook.paths)} ${hook.pkg.plugin}:${hook.run}`,
         ...(hook.timeout !== undefined ? { timeout: hook.timeout } : {}),
       };
-      entries[agent].hooks.push(entry);
+      // Claude Code starts no process for a call that no `if` condition matches. The runner checks `paths` again.
+      const conditions = agent === 'claude' && hook.paths !== undefined && where.root !== undefined ? ifConditions(hook.event, matcher, where.root, hook.paths) : undefined;
+      for (const condition of conditions ?? [undefined]) entries[agent].hooks.push(condition !== undefined ? { ...entry, if: condition } : entry);
+      if (runner.cli !== undefined) guarded[agent] = runner.cli;
+    }
+  }
+  if (where.root !== undefined) {
+    for (const agent of AGENTS) {
+      const cli = guarded[agent];
+      if (cli !== undefined) entries[agent].hooks.push(noticeEntry(cli, offNotice(where.root)));
     }
   }
   for (const server of mine(res.mcp)) {
@@ -231,7 +297,7 @@ function writeOwned(stateFile: string, state: StateFile): void {
   writeIfChanged(stateFile, `${JSON.stringify(data, null, 2)}\n`);
 }
 
-const hookKey = (h: HookEntry): string => `${h.event}\u0000${h.matcher ?? ''}\u0000${h.command}`;
+const hookKey = (h: HookEntry): string => `${h.event}\u0000${h.matcher ?? ''}\u0000${h.if ?? ''}\u0000${h.command}`;
 
 /** The package names as one regular expression group, such as `(?:@harnesspm\/cli|@tenphi\/harnesspm)`. */
 const NAMES = `(?:${PACKAGE_NAMES.map((n) => n.replaceAll('/', String.raw`\/`)).join('|')})`;
@@ -243,11 +309,18 @@ const NAMES = `(?:${PACKAGE_NAMES.map((n) => n.replaceAll('/', String.raw`\/`)).
  * earlier package name, `@tenphi/harnesspm`, counts too, until 1.0 (spec 10.1). A path is quoted when it needs it.
  */
 const LOCAL_CLI = String.raw`\/node_modules\/(?:\.bin\/harnesspm|${NAMES}\/[\w./-]+\.js)`;
-const RUNNER_PREFIX = new RegExp(String.raw`^(?:npx harnesspm|npx -y ${NAMES}|(?:node )?(?:[\w@%+=:,./-]*${LOCAL_CLI}|'(?:[^']|'\\'')*${LOCAL_CLI}')) `);
+const CLI_WORD = String.raw`(?:[\w@%+=:,./-]*${LOCAL_CLI}|'(?:[^']|'\\'')*${LOCAL_CLI}')`;
+/** The prefix, with the test that ends the command while the CLI file is missing (spec 5.2), which 0.19 added. */
+const RUNNER_PREFIX = new RegExp(String.raw`^(?:\[ -f ${CLI_WORD} \] \|\| exit 0; )?(?:npx harnesspm|npx -y ${NAMES}|(?:node )?${CLI_WORD}) `);
+/** The patterns that `run` checks for a hook (spec 5.2): they only skip calls. */
+const PATHS_WORDS = / --paths (?:'(?:[^']|'\\'')*'|\S+)/;
 const hookTask = (command: string): string => command.replace(RUNNER_PREFIX, 'harnesspm ');
 
-/** What a hook grants. A new runner prefix, such as the installed CLI file in place of npx, grants nothing new. */
-const grantKey = (h: HookEntry): string => `${h.event}\u0000${h.matcher ?? ''}\u0000${hookTask(h.command)}`;
+/**
+ * What a hook grants. A new runner prefix, such as the installed CLI file in place of npx or the test for it, grants
+ * nothing new. Neither do `paths` and `if`, which only skip calls of the same script.
+ */
+const grantKey = (h: HookEntry): string => `${h.event}\u0000${h.matcher ?? ''}\u0000${hookTask(h.command).replace(PATHS_WORDS, '')}`;
 
 /** Keeps what a model run may keep: entries it already had. Returns the entries and what is held back. */
 function limit<T>(wanted: T[], had: T[], key: (t: T) => string, widen: boolean): { kept: T[]; held: T[] } {
@@ -282,24 +355,31 @@ function ruleWords(rule: string): string {
  * `doctor` preview it, so all three list the same entries.
  */
 function widening(entries: ExecEntries, prev: Owned, widen: boolean) {
+  // A notice runs no package code, so any run may write it, along with the hooks it is about.
+  const hooks = (wanted: HookEntry[], had: HookEntry[]) => {
+    const limited = limit(wanted.filter((h) => !h.notice), had, grantKey, widen);
+    return { kept: [...limited.kept, ...(limited.kept.length > 0 ? wanted.filter((h) => h.notice) : [])], held: limited.held };
+  };
   const allow = limit(entries.claude.allow, prev.claude.allow, allowKey, widen);
-  const claudeHooks = limit(entries.claude.hooks, prev.claude.hooks, grantKey, widen);
+  const claudeHooks = hooks(entries.claude.hooks, prev.claude.hooks);
   const claudeMcpNames = limit(Object.keys(entries.claude.mcp), prev.claude.mcp, (s) => s, widen);
-  const codexHooks = limit(entries.codex.hooks, prev.codex.hooks, grantKey, widen);
+  const codexHooks = hooks(entries.codex.hooks, prev.codex.hooks);
   const codexMcpNames = limit(Object.keys(entries.codex.mcp), Object.keys(prev.codex.mcp), (s) => s, widen);
   const codexAllow = limit(entries.codex.rules.filter(isAllowRule), prev.codex.rules.filter(isAllowRule), allowKey, widen);
+  // A hook with `if` conditions is several entries that differ only in `if`: one line says it.
+  const once = (hooks: HookEntry[]): HookEntry[] => hooks.filter((h, i) => hooks.findIndex((o) => hookKey({ ...o, if: '' }) === hookKey({ ...h, if: '' })) === i);
   const held = [
     ...allow.held.map((a) => `allow ${a}`),
-    ...claudeHooks.held.map((h) => `Claude Code hook: ${hookTask(h.command)}`),
+    ...once(claudeHooks.held).map((h) => `Claude Code hook: ${hookTask(h.command)}`),
     ...claudeMcpNames.held.map((n) => `Claude Code MCP server ${n}`),
-    ...codexHooks.held.map((h) => `Codex hook: ${hookTask(h.command)}`),
+    ...once(codexHooks.held).map((h) => `Codex hook: ${hookTask(h.command)}`),
     ...codexMcpNames.held.map((n) => `Codex MCP server ${n}`),
     ...codexAllow.held.map((r) => `Codex allow rule: ${ruleWords(r)}`),
   ];
   return { allow, claudeHooks, claudeMcpNames, codexHooks, codexMcpNames, codexAllow, held };
 }
 
-type JsonHooks = Record<string, { matcher?: string; hooks?: { type?: string; command?: string; timeout?: number; async?: boolean }[] }[]>;
+type JsonHooks = Record<string, { matcher?: string; hooks?: { type?: string; if?: string; command?: string; timeout?: number; async?: boolean }[] }[]>;
 
 /**
  * Replaces the owned hook entries in an agent's hooks object. An entry that is there already is not added again, so a
@@ -310,9 +390,15 @@ function mergeHooks(hooks: JsonHooks, previous: HookEntry[], next: HookEntry[]):
   // folder (spec 4.10), do not move each other's entries on every sync.
   const wanted = new Map(next.map((entry) => [hookKey(entry), entry]));
   const owned = new Set(previous.map(hookKey));
-  const handlerOf = (entry: HookEntry) => ({ type: 'command', command: entry.command, ...(entry.timeout !== undefined ? { timeout: entry.timeout } : {}), ...(entry.async ? { async: true } : {}) });
+  const handlerOf = (entry: HookEntry) => ({
+    type: 'command',
+    ...(entry.if !== undefined ? { if: entry.if } : {}),
+    command: entry.command,
+    ...(entry.timeout !== undefined ? { timeout: entry.timeout } : {}),
+    ...(entry.async ? { async: true } : {}),
+  });
   const keyOf = (event: string, g: JsonHooks[string][number], h: NonNullable<JsonHooks[string][number]['hooks']>[number]): string =>
-    hookKey({ event, ...(g.matcher !== undefined ? { matcher: g.matcher } : {}), command: h.command ?? '' });
+    hookKey({ event, ...(g.matcher !== undefined ? { matcher: g.matcher } : {}), ...(h.if !== undefined ? { if: h.if } : {}), command: h.command ?? '' });
   const result: JsonHooks = {};
   const present = new Set<string>();
   for (const [event, groups] of Object.entries(hooks)) {
@@ -327,11 +413,21 @@ function mergeHooks(hooks: JsonHooks, previous: HookEntry[], next: HookEntry[]):
     for (const g of kept) for (const h of g.hooks) present.add(keyOf(event, g, h));
     if (kept.length > 0) result[event] = kept;
   }
+  // New entries of one event and matcher share a group, such as the handlers of one hook with `if` conditions.
+  const added = new Map<string, NonNullable<JsonHooks[string][number]['hooks']>>();
   for (const entry of next) {
     if (present.has(hookKey(entry))) continue;
     present.add(hookKey(entry));
+    const group = `${entry.event}\u0000${entry.matcher ?? ''}`;
+    const handlers = added.get(group);
+    if (handlers !== undefined) {
+      handlers.push(handlerOf(entry));
+      continue;
+    }
     const list = (result[entry.event] ??= []);
-    list.push({ ...(entry.matcher !== undefined ? { matcher: entry.matcher } : {}), hooks: [handlerOf(entry)] });
+    const created = { ...(entry.matcher !== undefined ? { matcher: entry.matcher } : {}), hooks: [handlerOf(entry)] };
+    added.set(group, created.hooks);
+    list.push(created);
   }
   return result;
 }

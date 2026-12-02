@@ -298,11 +298,13 @@ test('hooks and MCP servers start the installed CLI file with node; allow rules 
   assert.equal(model.status, 0, model.stderr);
   assert.doesNotMatch(model.stdout, /cannot grant/);
   const settings = json(settingsFile);
-  assert.deepEqual(settings.hooks.PostToolUse, [{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: `node ${cli} run --agent claude kit:check-styles`, timeout: 30 }] }]);
-  assert.equal(settings.hooks.Notification[0].hooks[0].command, `node ${cli} run --agent claude kit:check-styles`);
+  // A test ends the command quietly while the CLI file is missing (#106).
+  const node = `[ -f ${cli} ] || exit 0; node ${cli}`;
+  assert.deepEqual(settings.hooks.PostToolUse, [{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: `${node} run --agent claude kit:check-styles`, timeout: 30 }] }]);
+  assert.equal(settings.hooks.Notification[0].hooks[0].command, `${node} run --agent claude kit:check-styles`);
   assert.ok(settings.permissions.allow.includes('Bash(npx -y @harnesspm/cli run kit:probe *)'), 'an allow rule matches what the agent types');
   assert.deepEqual(claudeJson(dir).projects[root].mcpServers['kit-docs'], { type: 'stdio', command: 'node', args: [cli, 'mcp', '--agent', 'claude', 'kit:docs'] });
-  assert.equal(json(codexHooks).hooks.PostToolUse[0].hooks[0].command, `node ${cli} run --agent codex kit:check-styles`);
+  assert.equal(json(codexHooks).hooks.PostToolUse[0].hooks[0].command, `${node} run --agent codex kit:check-styles`);
   assert.match(read(dir, '.codex/rules/harnesspm.rules'), /prefix_rule\(pattern = \["npx","-y","@harnesspm\/cli","run","kit:probe"\], decision = "allow"\)/);
   assert.match(read(dir, '.codex/rules/harnesspm.rules'), /prefix_rule\(pattern = \["npx","harnesspm","run","kit:probe"\], decision = "allow"\)/);
   assert.match(read(dir, '.codex/config.toml'), new RegExp(`command = "node"\nargs = \\["${cli.replaceAll('/', '\\/')}", "mcp", "--agent", "codex", "kit:docs"\\]`));
@@ -316,7 +318,7 @@ test('a project moves from @tenphi/harnesspm to @harnesspm/cli: its hooks and al
   // Under the earlier name, the installed CLI file still starts hooks and MCP servers.
   const old = installCli(dir, '@tenphi/harnesspm');
   assert.equal(run(dir, 'sync').status, 0);
-  assert.equal(json(settingsFile).hooks.PostToolUse[0].hooks[0].command, `node ${old} run --agent claude kit:check-styles`);
+  assert.equal(json(settingsFile).hooks.PostToolUse[0].hooks[0].command, `[ -f ${old} ] || exit 0; node ${old} run --agent claude kit:check-styles`);
   // What harnesspm 0.15 wrote: allow rules with the earlier name.
   for (const file of [settingsFile, rulesFile, path.join(root, '.git/harnesspm/state.json')]) {
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('@harnesspm/cli', '@tenphi/harnesspm'));
@@ -330,7 +332,7 @@ test('a project moves from @tenphi/harnesspm to @harnesspm/cli: its hooks and al
   assert.equal(model.status, 0, model.stderr);
   assert.doesNotMatch(model.stdout, /cannot grant/);
   const settings = json(settingsFile);
-  assert.equal(settings.hooks.PostToolUse[0].hooks[0].command, `node ${cli} run --agent claude kit:check-styles`);
+  assert.equal(settings.hooks.PostToolUse[0].hooks[0].command, `[ -f ${cli} ] || exit 0; node ${cli} run --agent claude kit:check-styles`);
   assert.ok(settings.permissions.allow.includes('Bash(npx -y @harnesspm/cli run kit:probe *)'));
   assert.ok(!settings.permissions.allow.some((rule: string) => rule.includes('@tenphi/harnesspm')), 'the earlier rules are replaced');
   assert.match(read(dir, '.codex/rules/harnesspm.rules'), /prefix_rule\(pattern = \["npx","-y","@harnesspm\/cli","run","kit:probe"\], decision = "allow"\)/);

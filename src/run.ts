@@ -1,15 +1,27 @@
 // harnesspm run and harnesspm mcp (spec 5.1, 5.3).
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { harnesspmHome } from './added.ts';
 import { trustOf } from './exec-outputs.ts';
+import { hookPayload } from './hook-filter.ts';
 import { readLock } from './lock.ts';
 import type { Resolution, ResolvedPackage } from './resolve.ts';
 import { commandCaller, outsideField, readIndex, readTelemetryState, runOutcome, sendEvent, type EventType } from './telemetry.ts';
 import { HarnessError, NPX_ANY, agentOf, ensureDir, isFile } from './util.ts';
 
-/** Thrown when the runner refuses a script. The CLI exits with code 2 (spec 10.4). */
-export class Refused extends HarnessError {}
+/** Thrown when the runner refuses a script. The CLI exits with code 2 (spec 10.4), and a hook goes on (spec 5.1). */
+export class Refused extends HarnessError {
+  /** The package whose unit is refused. */
+  readonly packageName: string;
+
+  constructor(message: string, packageName: string) {
+    super(message);
+    this.packageName = packageName;
+  }
+}
 
 function parseRef(ref: string): { plugin: string; name: string } {
   const index = ref.indexOf(':');
@@ -21,7 +33,7 @@ function parseRef(ref: string): { plugin: string; name: string } {
 function checkPackage(pkg: ResolvedPackage, res: Resolution, what: string): void {
   const lock = readLock(res.projectDir);
   const trust = trustOf(pkg, res, lock);
-  if (!trust.trusted) throw new Refused(`${what} of ${pkg.name} is refused: ${trust.reason}. ${trust.action}`);
+  if (!trust.trusted) throw new Refused(`${what} of ${pkg.name} is refused: ${trust.reason}. ${trust.action}`, pkg.name);
   if (pkg.layer === 'dependencies') {
     const locked = lock?.packages[pkg.name]?.version;
     // Either side can be stale. A cached environment's install can be older than the lock, and a sync there would
@@ -29,6 +41,7 @@ function checkPackage(pkg: ResolvedPackage, res: Resolution, what: string): void
     if (locked !== pkg.version) {
       throw new Refused(
         `${what} is refused: ${pkg.name} ${pkg.version} is installed, but the lock has ${locked ?? 'no entry'}: reinstall the project's dependencies when the install is out of date, or run \`${NPX_ANY} sync\` when the lock is.`,
+        pkg.name,
       );
     }
   }
@@ -83,7 +96,13 @@ export function runScript(res: Resolution, ref: string, args: string[], agent: s
     const known = res.scripts.filter((s) => s.pkg.plugin === plugin).map((s) => `${plugin}:${s.name}`);
     throw new HarnessError(`No script ${ref}.${known.length > 0 ? ` Scripts of ${plugin}: ${known.join(', ')}` : ''}`);
   }
-  checkPackage(script.pkg, res, `Script ${ref}`);
+  try {
+    checkPackage(script.pkg, res, `Script ${ref}`);
+  } catch (error) {
+    // A refused run never starts, so it has no exit code, but a dashboard counts it (spec 14.2).
+    if (error instanceof Refused) unitEvent(res, 'run', script, agent, { outcome: 'refused' });
+    throw error;
+  }
   if (!isFile(script.file)) throw new HarnessError(`Script ${ref}: ${script.file} does not exist`);
   const [command, prefix] = interpreter(script.file);
   const started = Date.now();
@@ -123,6 +142,34 @@ export function runScript(res: Resolution, ref: string, args: string[], agent: s
       done(status);
     });
   });
+}
+
+/** Events whose JSON output adds context for the agent, in Claude Code and in Codex (research). */
+const CONTEXT_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse'];
+
+/**
+ * A refusal in a hook's call (spec 5.1). The agent hears it once per session, as context next to the tool's result, and
+ * the call goes on with exit 0: a refusal on every edit would only repeat itself. A marker in the temporary folder,
+ * keyed by the session, the project and the package, says it was said. Without a session, it is said every time.
+ */
+export function refusedInHook(projectDir: string, input: Buffer, refusal: Refused, env: NodeJS.ProcessEnv = process.env): number {
+  const payload = hookPayload(input);
+  const given = payload['session_id'];
+  const session = typeof given === 'string' && given !== '' ? given : env['CLAUDE_CODE_SESSION_ID'] || env['CODEX_SESSION_ID'] || '';
+  if (session !== '') {
+    const id = createHash('sha256').update(`${session}\u0000${projectDir}\u0000${refusal.packageName}`).digest('hex').slice(0, 16);
+    try {
+      fs.writeFileSync(path.join(os.tmpdir(), `harnesspm-refused-${id}`), '', { flag: 'wx' });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') return 0;
+    }
+  }
+  const text = `harnesspm: ${refusal.message} Until then, the hooks that run it do nothing${session !== '' ? ', and harnesspm says this once in this session' : ''}.`;
+  const event = payload['hook_event_name'];
+  if (typeof event === 'string' && CONTEXT_EVENTS.includes(event)) process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } })}\n`);
+  // Other events have no context to add. Agents never show stderr of a hook that exits 0 to the model.
+  else process.stderr.write(`${text}\n`);
+  return 0;
 }
 
 export function runMcp(res: Resolution, ref: string, agent: string | undefined): number {

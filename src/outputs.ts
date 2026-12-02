@@ -552,7 +552,8 @@ export function computePlan(team: Resolution | undefined, full: Resolution, opti
     for (const root of roots) addLink(path.join(root, skill.name), target, added ? addedExcludes : teamExcludes);
   }
 
-  const agentDirs ={ claudeAgents: path.join(projectDir, '.claude', 'agents'), codexAgents: path.join(projectDir, '.codex', 'agents') };
+  // `root` is the real path, as the agent names files in its tool calls, for Claude Code's `if` conditions (spec 5.2).
+  const agentDirs = { claudeAgents: path.join(projectDir, '.claude', 'agents'), codexAgents: path.join(projectDir, '.codex', 'agents'), root: realOrSame(projectDir) };
   // Hooks and MCP servers start the project's installed CLI file with node when it has one (spec 5.2).
   const teamRunner = runner(projectDir, NPX_ANY);
   const addedRunner = runner(projectDir, NPX_ANY);

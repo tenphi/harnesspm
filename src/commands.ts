@@ -26,7 +26,8 @@ import { applyPlan, checkPlan, claudeImport, computePlan, repoStateFile, STATE_D
 import { fetchLocked, locateLocked } from './fetch.ts';
 import { createPatch, createUnit, KINDS, resolveTarget, type Kind } from './new.ts';
 import { reviewedState, type Reviewed } from './reviewed.ts';
-import { runMcp, runScript } from './run.ts';
+import { hookInput, skipsHook } from './hook-filter.ts';
+import { Refused, refusedInHook, runMcp, runScript, type RunContext } from './run.ts';
 import { DOCS_EXCLUDE, DOCS_PROBE, pathTools } from './outputs.ts';
 import { afterInit, EVERY_COMMAND, nextAfterNew, startText, version } from './start.ts';
 import { alwaysOnText, blockRange, helpTarget, ruleBodyWithoutTitle, type PathFor } from './render.ts';
@@ -1124,43 +1125,26 @@ function notAvailable(projectDir: string, tools: ToolResolution, what: string): 
   return `${relPosix(process.cwd(), projectDir) || 'This project'} has no install and no fetched harness packages, so its ${what} are not available yet. ${fetchStep} \`${installCommand(projectDir)}\`.`;
 }
 
-export function run(cwd: string, ref: string, args: string[], agent: string | undefined): Promise<number> {
+export async function run(cwd: string, ref: string, args: string[], agent: string | undefined, paths?: string[]): Promise<number> {
   const projectDir = findProjectDir(cwd);
+  // A hook from a parent folder (spec 4.10): it runs in its project, as in a session there, and not for a file outside it.
+  const outside = agent !== undefined && !insideDir(projectDir);
+  // The hook's JSON, when harnesspm needs it before the script: for `paths`, or from outside the project (spec 5.2).
+  // cli.ts read it already for the same check; this repeats it for any other caller.
+  const input = outside || paths !== undefined ? hookInput() : undefined;
+  if (input !== undefined && skipsHook(projectDir, input, { ...(paths !== undefined ? { paths } : {}), outside })) return 0;
   const tools = resolveTools(projectDir);
   if (!tools.res.scripts.some((s) => `${s.pkg.plugin}:${s.name}` === ref)) {
     const reason = notAvailable(projectDir, tools, 'scripts');
     if (reason !== undefined) throw new HarnessError(reason);
   }
-  const context = tools.installed ? {} : { install: installCommand(projectDir) };
-  // A hook from a parent folder (spec 4.10): it runs in its project, as in a session there, and not for a file outside it.
-  if (agent !== undefined && !insideDir(projectDir)) {
-    const input = hookInput();
-    if (fileOutside(input, projectDir)) return Promise.resolve(0);
-    return runScript(tools.res, ref, args, agent, { ...context, cwd: projectDir, input });
-  }
-  return runScript(tools.res, ref, args, agent, context);
-}
-
-/** The hook's JSON on stdin, or nothing when there is none to read. */
-function hookInput(): Buffer {
+  const context: RunContext = { ...(tools.installed ? {} : { install: installCommand(projectDir) }), ...(outside ? { cwd: projectDir } : {}), ...(input !== undefined ? { input } : {}) };
   try {
-    return fs.readFileSync(0);
-  } catch {
-    return Buffer.alloc(0);
-  }
-}
-
-/** Whether a hook's JSON names a file, such as the one an `Edit` changed, that is outside the project. */
-function fileOutside(input: Buffer, projectDir: string): boolean {
-  try {
-    const payload: unknown = JSON.parse(input.toString('utf8'));
-    if (!isRecord(payload) || !isRecord(payload['tool_input'])) return false;
-    const file = payload['tool_input']['file_path'] ?? payload['tool_input']['notebook_path'];
-    if (typeof file !== 'string' || file === '') return false;
-    const base = typeof payload['cwd'] === 'string' ? payload['cwd'] : process.cwd();
-    return !insideDir(projectDir, path.resolve(base, file));
-  } catch {
-    return false;
+    return await runScript(tools.res, ref, args, agent, context);
+  } catch (error) {
+    // A hook's call goes on, and the agent hears the refusal once per session (spec 5.1). A person gets exit 2.
+    if (agent === undefined || !(error instanceof Refused)) throw error;
+    return refusedInHook(projectDir, input ?? hookInput(), error);
   }
 }
 
@@ -1328,7 +1312,8 @@ function toolLines(view: HelpView, script: FinalScript): string[] {
 
 function hookLine(hook: FinalHook): string {
   const on = (Object.entries(hook.matchers) as [string, string | undefined][]).map(([agent, matcher]) => `${agent === 'claude' ? 'Claude Code' : 'Codex'}${matcher !== undefined && matcher !== '' && matcher !== '*' ? ` on \`${matcher}\`` : ''}`);
-  return `- ${hook.event}, ${on.join(' and ')}: runs \`${hook.pkg.plugin}:${hook.run}\` (${hook.id})`;
+  const files = hook.paths !== undefined ? `, for ${hook.paths.map((p) => `\`${p}\``).join(', ')}` : '';
+  return `- ${hook.event}, ${on.join(' and ')}${files}: runs \`${hook.pkg.plugin}:${hook.run}\` (${hook.id})`;
 }
 
 function mcpLine(view: HelpView, server: FinalMcp): string {

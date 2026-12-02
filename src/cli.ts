@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import type { Output } from './commands.ts';
 import * as path from 'node:path';
+import { parseUnitCall, skipsHookCall } from './hook-filter.ts';
 import { HarnessError, isDir, readJson } from './util.ts';
 
 async function main(): Promise<void> {
@@ -109,17 +110,10 @@ function dispatch(argvIn: string[], { add, approve, check, doctor, fetch, init, 
   }
   if (command === 'run' || command === 'mcp') {
     // Everything after the script name goes to the script, untouched.
-    let agent: string | undefined;
-    let i = 0;
-    if (rest[0] === '--agent') {
-      agent = rest[1];
-      i = 2;
-    }
-    const ref = rest[i];
-    if (ref === undefined) throw new HarnessError(`Usage: harnesspm ${command} [--agent <claude|codex>] <plugin>:<name>${command === 'run' ? ' [-- args]' : ''}`);
-    const args = rest.slice(i + 1);
-    if (args[0] === '--') args.shift();
-    return command === 'run' ? run(cwd, ref, args, agent) : mcp(cwd, ref, agent);
+    const { agent, paths, ref, args } = parseUnitCall(rest);
+    const usage = `Usage: harnesspm ${command} [--agent <claude|codex>${command === 'run' ? ' [--paths <patterns>]' : ''}] <plugin>:<name>${command === 'run' ? ' [-- args]' : ''}`;
+    if (ref === undefined || (paths !== undefined && (command === 'mcp' || agent === undefined))) throw new HarnessError(usage);
+    return command === 'run' ? run(cwd, ref, args, agent, paths) : mcp(cwd, ref, agent);
   }
   const flags = new Set(rest.filter((a) => a.startsWith('--')));
   const args = rest.filter((a) => !a.startsWith('--'));
@@ -212,6 +206,9 @@ const tracked = process.argv[2] === 'track' ? 3 : process.argv[2] === '-C' && pr
 if (tracked > 0) {
   const { track } = await import('./telemetry.ts');
   process.exitCode = track(process.argv.slice(tracked), tracked === 5 ? path.resolve(process.argv[3]!) : undefined);
+} else if (skipsHookCall(process.argv.slice(2))) {
+  // A hook's call about a file that its `paths` or its project rule out ends before harnesspm resolves anything (spec 5.2).
+  process.exitCode = 0;
 } else {
   await main();
 }

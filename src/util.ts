@@ -28,7 +28,17 @@ export const NPX_BARE = 'npx harnesspm';
 export interface Runner {
   shell: string;
   argv: string[];
+  /** The installed CLI file that `node` starts, when the runner is not npx. */
+  cli?: string;
 }
+
+/**
+ * The start of a hook command that runs the installed CLI file: a shell test that ends the command quietly while the
+ * file is missing, such as before the install or during a reinstall, so no tool call gets an error (spec 5.2). The test
+ * is built into the shell, so it costs nothing next to Node.js. `[`, `||` and `;` work in every shell that agents
+ * start hooks with: sh, bash and zsh, and fish since 3.0.
+ */
+export const cliGuard = (cli: string): string => `[ -f ${shellWord(cli)} ] || exit 0;`;
 
 /** A runner through npx, such as `npx -y @harnesspm/cli`. */
 export const npxRunner = (prefix: string): Runner => ({ shell: prefix, argv: prefix.split(' ') });
@@ -62,12 +72,12 @@ export function installedCli(projectDir: string): string | undefined {
  * installed, else `fallback` through npx, which costs about 0.4 s per call. `node` runs the file whatever its mode: Yarn 4
  * drops the executable bit on an upgrade in place (research/package-managers.md). The path is absolute, so only
  * per-machine files use it. Allow rules keep the npx form, because they must match the command the agent types
- * (spec 5.4). Windows keeps npx, so commands there hold no shell-quoted path.
+ * (spec 5.4). Windows keeps npx, so commands there hold no shell-quoted path. A hook command starts with `cliGuard`.
  */
 export function runner(projectDir: string, fallback: string): Runner {
   const cli = process.platform === 'win32' ? undefined : installedCli(projectDir);
   if (cli === undefined) return npxRunner(fallback);
-  return { shell: `node ${shellWord(cli)}`, argv: ['node', cli] };
+  return { shell: `${cliGuard(cli)} node ${shellWord(cli)}`, argv: ['node', cli], cli };
 }
 
 /** An error that the CLI prints without a stack trace. */

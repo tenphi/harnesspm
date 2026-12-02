@@ -252,7 +252,8 @@ test('a handler that a person has not recorded is held; a model run does not rec
 
 test('agent events: a person sync writes fast, async hooks; a model run holds them', () => {
   const dir = app({ send: { file: EVENTS } });
-  const bin = `node ${installCli(dir)}`;
+  const cli = installCli(dir);
+  const bin = `[ -f ${cli} ] || exit 0; node ${cli}`;
 
   const model = runWith(dir, MODEL, 'sync');
   assert.match(model.stdout, /entr(?:y|ies) that an agent cannot grant \(.*telemetry handler/);
