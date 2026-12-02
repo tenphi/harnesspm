@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.0
+
+### Minor Changes
+
+- [#107](https://github.com/tenphi/harnesspm/pull/107) [`7b7634f`](https://github.com/tenphi/harnesspm/commit/7b7634f2bdafdf5df0a73c25dfb64cb550818431) Thanks [@tenphi](https://github.com/tenphi)! - Hooks can name `paths`, the patterns a file-scoped rule uses, such as `["**/*.{ts,tsx}"]`: the hook then runs only for a tool call about a matching file. Claude Code gets an `if` condition per tool and pattern and starts no process for other files; for Codex, the runner checks the patterns before it loads the harness, in about a third of the time a run takes. In a folder above several repositories, an edit hook gets an `if` condition for its project's folder, so another repository's edit starts nothing.
+
+### Patch Changes
+
+- [#107](https://github.com/tenphi/harnesspm/pull/107) [`7b7634f`](https://github.com/tenphi/harnesspm/commit/7b7634f2bdafdf5df0a73c25dfb64cb550818431) Thanks [@tenphi](https://github.com/tenphi)! - Hooks that cannot run no longer repeat an error on every tool call. While the installed CLI file is missing, such as during a reinstall, a hook ends quietly, and a `SessionStart` notice tells the agent that the project's hooks are off. When the runner refuses a hook's script, such as after a rebase that changed the lock, the agent hears it once per session and the call goes on, where it used to block every matching call with exit 2. A refusal now sends a `run` event with the outcome `refused`.
+
 ## 0.18.4
 
 ### Patch Changes
