@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.1
+
+### Patch Changes
+
+- [#109](https://github.com/tenphi/harnesspm/pull/109) [`6c1aacb`](https://github.com/tenphi/harnesspm/commit/6c1aacb3d773f801d19a298d3cbeae4150ce66d4) Thanks [@tenphi](https://github.com/tenphi)! - The docs link to [myness-example](https://github.com/tenphi/myness-example), a complete personal harness to copy: the Add your own harness guide, the home page and the spec's example of an added harness.
+
 ## 0.19.0
 
 ### Minor Changes
