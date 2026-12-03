@@ -71,6 +71,8 @@ Only `origin` counts. A clone of a fork has the fork as `origin`, so map both re
 
 Units in an entry belong to the added harness, so their IDs start with its plugin name. An entry's unit wins over one with the same ID in the rest of the harness. The entry's optional `plugin.json` uses the same name and may hold `exclude`, `replace` and `patch` for the repository's units.
 
+A complete harness to copy is [myness-example](https://github.com/tenphi/myness-example). It has the parts above, a skill, a script that keeps skills' data on a `state` branch of the same repository, and CI that runs `harnesspm check`.
+
 ## 7.3 Sources
 
 | Source | Example | Editable | Where it lives |

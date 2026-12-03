@@ -6,7 +6,7 @@ description: Keep how you or your team work in a harness of your own, with rules
 
 **In short**
 
-- Your own harness is a git repository of rules, notes and skills about how you work. A team's harness is the same thing, owned by a team. Ask your agent to start one.
+- Your own harness is a git repository of rules, notes and skills about how you work. A team's harness is the same thing, owned by a team. Ask your agent to start one, or copy [a complete one](#start-one).
 - You add it once per machine, in your own terminal, with `npx -y @harnesspm/cli add <source>`. It applies on top of every repository on the machine, or of one with `--local`, and nothing from it is committed there.
 - Two things stay with you: adding it, which trusts its tools, and what goes into its always-on rules.
 - `npx -y @harnesspm/cli doctor` checks that your per-machine files stay out of git. After a repository arrives during a session, such as one your agent clones, `npx -y @harnesspm/cli -C <clone> sync` gives it your harness's entry for it ([below](#when-a-repository-arrives-later)).
@@ -62,6 +62,8 @@ npx -y @harnesspm/cli new rule workflow
 - Write the rule, then run `npx -y @harnesspm/cli check`, and commit.
 - A folder works on this machine. To use the harness on other machines and in cloud sessions, push it to a repository of yours and add it from there.
 - The person adds it, as below. An agent that starts a harness for someone stops before `add`.
+
+To start from a complete harness instead, copy [myness-example](https://github.com/tenphi/myness-example) into a private repository of yours. It has an always-on rule of sample habits, an on-demand rule, a skill, notes, an entry for one repository, a script that keeps your skills' data on a `state` branch of the same repository, a claude.ai skill that loads the harness in cloud sessions, and CI that runs `check`. Its README says what to change to make it yours. Then [add it](#add-one).
 
 ## Add one
 
