@@ -5,7 +5,9 @@ import { CONFIG_FILE, emptyConfig, readConfig, type ProjectConfig } from './conf
 import {
   discoverUnits,
   loadHarnessPackage,
+  loadImplicitPackage,
   ruleMeta,
+  shipsRootSkills,
   type DocsSource,
   type HarnessPackage,
   type RuleMeta,
@@ -172,6 +174,8 @@ export interface Resolution {
   overrides: Override[];
   excludedUnits: { id: string; by: string }[];
   excludedPackages: { name: string; by: string }[];
+  /** Direct dependencies without a harness that ship root skills and that `implicit` does not list (spec 3.8, rule 1). */
+  implicitCandidates: string[];
   warnings: string[];
 }
 
@@ -228,6 +232,13 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
     if (!cache.has(dir)) cache.set(dir, loadHarnessPackage(dir, layer) ?? null);
     return cache.get(dir) ?? undefined;
   };
+  // Implicit harnesses apart, so that `extends` never finds one (spec 3.8, rule 2).
+  const implicitCache = new Map<string, HarnessPackage>();
+  const loadImplicit = (dir: string, use: ProjectConfig['implicit'][string]): HarnessPackage => {
+    if (!implicitCache.has(dir)) implicitCache.set(dir, loadImplicitPackage(dir, use));
+    return implicitCache.get(dir)!;
+  };
+  const packageAt = (dir: string): HarnessPackage => implicitCache.get(dir) ?? load(dir, 'dependencies')!;
 
   const occurrences = new Map<string, Occurrence[]>();
   const members = new Map<string, Set<string>>();
@@ -296,20 +307,36 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
     return { key: ws.key, dir: ws.dir, deps: dependencyNames(isRecord(raw) ? raw : {}) };
   })];
   const rootExcluded = new Map(config.exclude.filter((e) => !isUnitId(e)).map((name) => [name, CONFIG_FILE] as const));
+  // `implicit` names direct dependencies only. A harness wins over an entry (spec 3.8, rules 2 and 5).
+  const implicitNamed = new Set<string>();
+  const harnessWins = new Set<string>();
+  const candidates = new Set<string>();
   for (const root of team ? roots : []) {
     for (const name of root.deps) {
+      const use = config.implicit[name];
+      if (use) implicitNamed.add(name);
       if (rootExcluded.has(name)) {
         excludedPackages.push({ name, by: CONFIG_FILE });
         continue;
       }
       const dir = resolvePackageDir(name, root.dir) ?? options.locate?.(name);
       if (!dir) continue;
-      const pkg = load(dir, 'dependencies');
-      if (!pkg) continue;
+      let pkg = load(dir, 'dependencies');
+      if (pkg && use) harnessWins.add(name);
+      if (!pkg && use) pkg = loadImplicit(dir, use);
+      if (!pkg) {
+        if (shipsRootSkills(dir)) candidates.add(name);
+        continue;
+      }
       addOccurrence(name, { dir, depth: 0, direct: true });
       addMember(name, root.key);
       visit(pkg, 0, rootExcluded, [dir], root.key);
     }
+  }
+
+  for (const name of [...harnessWins].sort()) warnings.push(`${name} ships a harness, so harnesspm uses it and ignores its entry in "implicit" in ${CONFIG_FILE}`);
+  for (const name of Object.keys(team ? config.implicit : {}).sort()) {
+    if (!implicitNamed.has(name)) warnings.push(`${CONFIG_FILE}: "implicit" names ${name}, which is not a direct dependency of the project or of a workspace`);
   }
 
   const projectHarness = team ? loadHarnessPackage(projectDir, 'project') : undefined;
@@ -332,14 +359,14 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
     const sorted = [...list].sort((a, b) => {
       if (a.direct !== b.direct) return a.direct ? -1 : 1;
       if (a.depth !== b.depth) return a.depth - b.depth;
-      return compareVersions(load(b.dir, 'dependencies')!.version, load(a.dir, 'dependencies')!.version);
+      return compareVersions(packageAt(b.dir).version, packageAt(a.dir).version);
     });
     const first = sorted[0]!;
-    const versions = [...new Set(list.map((o) => load(o.dir, 'dependencies')!.version))];
+    const versions = [...new Set(list.map((o) => packageAt(o.dir).version))];
     if (new Set(list.map((o) => o.dir)).size > 1 && versions.length > 1) {
-      warnings.push(`${name}: found versions ${versions.join(', ')}; using ${load(first.dir, 'dependencies')!.version}`);
+      warnings.push(`${name}: found versions ${versions.join(', ')}; using ${packageAt(first.dir).version}`);
     }
-    chosen.set(name, { pkg: load(first.dir, 'dependencies')!, occurrence: first });
+    chosen.set(name, { pkg: packageAt(first.dir), occurrence: first });
   }
 
   const closureOf = (name: string): Set<string> => {
@@ -616,6 +643,7 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
     overrides,
     excludedUnits,
     excludedPackages,
+    implicitCandidates: [...candidates].sort(),
     warnings,
   };
 }

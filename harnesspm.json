@@ -2,5 +2,10 @@
   "$schema": "https://unpkg.com/@harnesspm/cli/schema/harnesspm.schema.json",
   "patch": {
     "cookbook:rules/usage": "./harnesspm/patches/cookbook-usage.patch.md"
+  },
+  "implicit": {
+    "yaml": {
+      "docs": "README.md"
+    }
   }
 }

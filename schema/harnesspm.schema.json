@@ -27,6 +27,18 @@
       "type": "object",
       "additionalProperties": { "enum": [true, "pin"] }
     },
+    "implicit": {
+      "description": "Dependencies without a harness/ folder, and what to use of each. Only direct dependencies of the project or a workspace. See spec 3.8.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "skills": { "type": "boolean", "description": "true uses every skills/<name>/SKILL.md at the package root, the folder that pnpm and TanStack Intent read." },
+          "docs": { "type": "string", "minLength": 1, "description": "A folder, or a .md or .mdx file, in the package, from its root, such as \"dist/docs\" or \"README.md\". An llms.txt in the folder is its index." }
+        }
+      }
+    },
     "telemetry": {
       "description": "Events about how agents and people use the harness, sent to the project's handler. Off when missing. See spec chapter 14.",
       "type": "object",

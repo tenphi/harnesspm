@@ -1,6 +1,6 @@
 ---
 name: harnesspm-import
-description: Work with the harness a project takes from its dependencies, after setup, or add one on top. Covers trusting a package that ships tools, a cloned repository's harness with -C, a repository cloned or attached during a session, a folder above several repositories, telemetry, and adding a harness such as the user's team's or their own. Use when the user asks about a package's agent rules or tools, to trust a package, to add a harness in this project or session, or to set up harnesspm.
+description: Work with the harness a project takes from its dependencies, after setup, or add one on top. Covers trusting a package that ships tools, a cloned repository's harness with -C, a repository cloned or attached during a session, a folder above several repositories, telemetry, and adding a harness such as the user's team's or their own. Use when the user asks about a package's agent rules or tools, to use a dependency's skills or docs that ship without a harness, to trust a package, to add a harness in this project or session, or to set up harnesspm.
 ---
 
 # Using harness in a project
@@ -15,6 +15,7 @@ Setup is one command: `npx -y @harnesspm/cli init`. Do what it prints, and commi
 ## Other tasks
 
 - **One upstream rule does not fit** the project: run `npx -y @harnesspm/cli new patch <rule ID>` and edit only the sections that differ. Use a `replace` entry in `harnesspm.json` to change a whole rule or skill, or an `exclude` entry to drop a unit.
+- **A dependency ships skills or docs without a harness**, such as a root `skills/` folder for pnpm or TanStack Intent: `init` and `status` name the direct dependencies with root skills. Ask the user first, because each skill adds to the agent's context in every session. Then add `"<package>": { "skills": true }` to `implicit` in `harnesspm.json`, or `"docs": "<folder or .md file in the package>"` for its docs, and run `npx -y @harnesspm/cli sync`. Its units are named after the package, such as `tanstack-react-router:skills/react-router`. Untrusted, its skills lose `allowed-tools` and `hooks`, as any package's do.
 - **A job that does not install dependencies**, such as a review bot, runs `npx -y @harnesspm/cli fetch` first.
 - **You work in a clone below your session's folder**, such as `work/app`: run `npx -y @harnesspm/cli -C work/app help` to list its tools, rules and skills, and add `-C work/app` to each tool command. Nothing in your own repository changes. Without the clone's install, self-contained scripts run from the fetched packages; a script that needs the install says so.
 - **Sessions start in a folder above several repositories**, such as `/home/user` in a cloud session with more than one, or `~/work`: ask the user to run `npx -y @harnesspm/cli sync` in that folder, after the installs (in a cloud session, in the environment's setup script). It writes each repository's hooks there and a block in that folder's `AGENTS.md` that names each repository. If you run it, the block appears and the hooks wait for a person.

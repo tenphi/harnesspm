@@ -9,12 +9,13 @@ description: What a project gets from the harness of its dependencies, how upgra
 - After `npx -y @harnesspm/cli init`, every full install gives your agents the harness of the versions you installed.
 - Your agents read rules and pointers in `AGENTS.md`, and skills, sub-agents and tools in their own folders.
 - Upgrades show up in pull requests as changes to the managed block and the lock.
+- A dependency without a harness gives its skills and docs only when you list it in `implicit`.
 
 Set the project up first with [Get started](./setup.md).
 
 ## Which packages count
 
-harnesspm reads the `dependencies`, `devDependencies` and `optionalDependencies` of your project. Each one that has a `harness/` folder is a harness package. A package also brings the harness of the packages it lists in `extends`. Nothing else reaches you: a library's own development tools never do.
+harnesspm reads the `dependencies`, `devDependencies` and `optionalDependencies` of your project. Each one that has a `harness/` folder is a harness package. A package also brings the harness of the packages it lists in `extends`. Nothing else reaches you, unless you list a package [without a harness](#packages-without-a-harness): a library's own development tools never do.
 
 harnesspm only reads files. It never runs code from a package to find its harness.
 
@@ -32,6 +33,27 @@ harnesspm only reads files. It never runs code from a package to find its harnes
 | Hook, MCP server, permission | Entries in each agent's settings, once the package is trusted. |
 
 The block starts with the commands that reach the rest: `help` lists the packages, `help <package>` prints a package's rules, docs, tools, MCP servers, skills and hooks, with your patches applied, and `help <tool>` prints a tool's usage. Every line in the block ends with the unit's ID, such as `acme-colors:rules/usage`. `npx -y @harnesspm/cli why <ID>` finds its source. The [package format](https://github.com/tenphi/harnesspm/blob/main/docs/spec/02-package-format.md#24-unit-kinds) lists every kind.
+
+## Packages without a harness
+
+Some packages ship skills or docs for agents without a `harness/` folder: skills in a `skills/` folder at the package root, the folder that pnpm and TanStack Intent read, or docs in a folder or a README. harnesspm leaves them out until you list the package in `implicit` in `harnesspm.json`:
+
+```json
+{
+  "implicit": {
+    "@acme/router": { "skills": true },
+    "@acme/charts": { "docs": "dist/docs" }
+  }
+}
+```
+
+- `"skills": true` links each `skills/<name>/SKILL.md` of the package, as a harness package's skills are linked.
+- `"docs"` names a folder, or one `.md` or `.mdx` file such as `README.md`, as the package's docs. An `llms.txt` in the folder is its index.
+- Only your direct dependencies, and only skills and docs: nothing always on, and nothing that runs. Its skills lose `allowed-tools` and `hooks` until you [trust the package](./trust.md).
+- Unit IDs take the package's name: `@acme/router` is `acme-router`, so its skills are `acme-router:skills/<name>`. `exclude`, `why` and `help` take them, and the block and `status` show `(no harness)`.
+- A package that ships a harness uses it, and harnesspm ignores its entry with a warning. A skill that pnpm already links gets no second link.
+
+`npx -y @harnesspm/cli status` names the direct dependencies that ship skills and are not listed, with the entry that uses them. Every skill adds to the agent's context in each session, so list only the packages you want. The [specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/03-resolution.md#38-implicit-harnesses) has every rule, and the [survey](https://github.com/tenphi/harnesspm/blob/main/docs/research/implicit-harnesses.md) shows what packages ship today.
 
 ## Stable paths
 

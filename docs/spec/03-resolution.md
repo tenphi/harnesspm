@@ -5,6 +5,7 @@
 - Three layers, lowest to highest: **dependencies**, **project**, **added** harnesses.
 - A dependency passes on the harness of other packages only through `extends`.
 - A higher layer changes units below it only through `exclude`, `replace` and `patch`. Unit IDs never clash between packages, because plugin names are unique.
+- A direct dependency without `harness/` gives its skills and docs only when `implicit` in `harnesspm.json` lists it ([3.8](#38-implicit-harnesses)).
 
 ## 3.1 Layers
 
@@ -21,8 +22,8 @@ Committed outputs MUST be computed from the dependency and project layers only. 
 For each workspace, harnesspm starts from its `dependencies`, `devDependencies` and `optionalDependencies`:
 
 1. Resolve each one from the workspace folder, the way Node.js does.
-2. Keep it if it has a `harness/` folder.
-3. Follow `extends` of every kept package (see [3.3](#33-extends)).
+2. Keep it if it has a `harness/` folder, or if `implicit` in `harnesspm.json` lists it ([3.8](#38-implicit-harnesses)).
+3. Follow `extends` of every kept package (see [3.3](#33-extends)). An implicit harness has no `extends`.
 
 harnesspm reads files only. It never runs code from a dependency during discovery. Every dependency with a harness is included unless the project excludes it.
 
@@ -101,8 +102,48 @@ Workspaces come from the `workspaces` field of the root `package.json` or from `
 | `replace` | `{}` | Rule or skill ID → path of a project file, or skill folder, that takes its place. |
 | `patch` | `{}` | Rule ID → path of a project patch that changes some of its sections. |
 | `trust` | `{}` | Which packages may run executable units. See [06-trust.md](06-trust.md). |
+| `implicit` | `{}` | Dependencies without a harness → what to use of each: `"skills": true`, `"docs": "<path>"`. See [3.8](#38-implicit-harnesses). |
 | `telemetry` | off | Which events to send, and the handler that gets them. See [14-telemetry.md](14-telemetry.md). |
 
 The project's own `harness/`, if it has one, resolves like any harness package: its `extends` bring packages into the dependency layer, and its `exclude`, `replace` and `patch` apply here as they do for its users. `harnesspm.json` applies after it, for this repository only. So contributors see what users see, plus the repository's own changes.
 
 harnesspm writes outputs for both Claude Code and Codex. Outputs for an agent a person does not use cost nothing: they are per machine and excluded from git.
+
+## 3.8 Implicit harnesses
+
+Many packages ship material for agents without a `harness/` folder: skills in a `skills/` folder at the package root, the folder that pnpm and TanStack Intent read, and docs in many places ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/implicit-harnesses.md)). A project uses them by listing each package in `implicit`:
+
+```json
+{
+  "implicit": {
+    "@tanstack/react-router": { "skills": true },
+    "next": { "docs": "dist/docs" },
+    "effect": { "docs": "AGENTS.md" }
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `skills` | `true` uses every `skills/<name>/SKILL.md` at the package root. |
+| `docs` | A folder, or a `.md` or `.mdx` file, in the package, from its root, such as `dist/docs` or `README.md`. It is the package's docs unit, as `docs` is in a harness ([2.7](02-package-format.md#27-docs)): an `llms.txt` in the folder is the index, and `sync` copies the pages where search tools find them ([4.3](04-outputs.md#43-project-outputs), note 8). |
+
+Rules:
+
+1. **Opt-in, per package.** harnesspm reads nothing of a package without a harness unless `implicit` names it. The report of `init`, `status` and `doctor` lists the direct dependencies that ship root skills and are not listed, with the entry that uses them. [6.1](06-trust.md#61-what-needs-trust) says why the project decides.
+2. **Direct dependencies only.** An entry names a package in `dependencies`, `devDependencies` or `optionalDependencies` of the project or of a workspace. Each workspace gets the units where it depends on the package ([3.6](#36-monorepos)). Another name gives a warning, and `extends` never brings in an implicit harness. A listed dependency that is not installed is skipped quietly, as in [3.2](#32-discovery).
+3. **Only skills and docs.** An implicit harness has no rules, sub-agents, scripts, hooks, MCP servers or permissions. So nothing in it is always on, and nothing runs. Its skills follow [6.1](06-trust.md#61-what-needs-trust) like any package's: the keys that widen what the agent may do are left out unless the project trusts the package.
+4. **The plugin name comes from the package name**, without a leading `@`, with `/` and every character that a plugin name does not allow ([2.3](02-package-format.md#23-manifest)) replaced by `-`. So `@tanstack/react-router` is `tanstack-react-router`, its skill is `tanstack-react-router:skills/react-router`, and the docs of `next` are `next:docs`. The name must be unique like any plugin name ([2.9](02-package-format.md#29-naming-rules)). `exclude`, `replace`, `why` and `help` take these names and IDs.
+5. **A harness wins.** For a package with `harness/`, its `implicit` entry is ignored with a warning, and its root `skills/` stays unread. Its owner chose what the harness passes on, and a package that keeps root skills for pnpm next to its harness would get them linked twice.
+6. **The project cannot fix a dependency's files**, so problems are warnings. A skill whose `SKILL.md` has invalid frontmatter, no `description`, or a `name` other than its folder's is left out with a warning. So are skills in deeper folders, such as `skills/<group>/<name>/SKILL.md`, a layout pnpm reads too ([13.12](13-open-questions.md#1312-removed-in-review)). A `docs` path that is missing or leaves the package gives a warning that names the installed version: an upgrade may have moved it.
+7. **One link per skill.** pnpm links an approved package's skills by itself. Where an agent's skills folder already has a link to the same skill folder, harnesspm writes none ([4.3](04-outputs.md#43-project-outputs), note 9).
+
+An implicit harness shows that it is one wherever a person or an agent meets it:
+
+| Where | What it shows |
+| --- | --- |
+| The managed block | The package's heading ends in `(no harness)`, such as `## next (no harness)` ([4.6](04-outputs.md#46-managed-blocks)). |
+| `harnesspm.lock.json` | The package has `"implicit": true`, with its version, tarball URL and integrity, so `fetch` downloads it too ([6.3](06-trust.md#63-the-lock)). |
+| `why` | The owner line ends in `no harness, listed in implicit`, and `editable` names `implicit`, `exclude` and the package's own repository ([8.1](08-improving.md#81-find-the-source)). |
+| `status`, `doctor`, `help` | `(no harness)` after the package's name and version. |
+| Telemetry | Events about its units carry `implicit: true` ([14.2](14-telemetry.md#142-events)). |

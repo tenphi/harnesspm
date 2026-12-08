@@ -9,20 +9,50 @@ export const CONFIG_SCHEMA = `https://unpkg.com/${PACKAGE_NAME}/schema/harnesspm
 
 export type TrustValue = true | 'pin';
 
+/** What a project uses of a dependency without a harness (spec 3.8). */
+export interface ImplicitUse {
+  /** Use every `skills/<name>/SKILL.md` at the package root. */
+  skills: boolean;
+  /** A folder, or a `.md` or `.mdx` file, in the package, from its root. */
+  docs?: string;
+}
+
 export interface ProjectConfig {
   exclude: string[];
   replace: Record<string, string>;
   patch: Record<string, string>;
   trust: Record<string, TrustValue>;
+  /** Dependencies without a harness, and what to use of each (spec 3.8). */
+  implicit: Record<string, ImplicitUse>;
   /** Events and their handler (spec chapter 14). Undefined when telemetry is off. */
   telemetry?: TelemetryConfig;
   warnings: string[];
 }
 
-const FIELDS = new Set(['$schema', 'exclude', 'replace', 'patch', 'trust', 'telemetry']);
+const FIELDS = new Set(['$schema', 'exclude', 'replace', 'patch', 'trust', 'implicit', 'telemetry']);
 
 export function emptyConfig(): ProjectConfig {
-  return { exclude: [], replace: {}, patch: {}, trust: {}, warnings: [] };
+  return { exclude: [], replace: {}, patch: {}, trust: {}, implicit: {}, warnings: [] };
+}
+
+/** Validates `implicit`: package name → `{ "skills": true, "docs": "<path>" }`, both optional (spec 3.8). */
+function parseImplicit(value: unknown, warnings: string[]): Record<string, ImplicitUse> {
+  if (value === undefined) return {};
+  const shape = `{ "skills": true, "docs": "<path in the package>" }`;
+  if (!isRecord(value)) throw new HarnessError(`${CONFIG_FILE}: "implicit" must map package names to ${shape}`);
+  const result: Record<string, ImplicitUse> = {};
+  for (const [name, entry] of Object.entries(value)) {
+    const where = `${CONFIG_FILE}: "implicit" for "${name}"`;
+    if (!isRecord(entry)) throw new HarnessError(`${where} must be ${shape}`);
+    for (const key of Object.keys(entry)) if (key !== 'skills' && key !== 'docs') throw new HarnessError(`${where} has an unknown field "${key}". Use ${shape}.`);
+    const skills = entry['skills'];
+    const docs = entry['docs'];
+    if (skills !== undefined && typeof skills !== 'boolean') throw new HarnessError(`${where}: "skills" must be true or false`);
+    if (docs !== undefined && (typeof docs !== 'string' || docs.trim() === '')) throw new HarnessError(`${where}: "docs" must be a path in the package, such as "docs" or "README.md"`);
+    if (skills !== true && docs === undefined) warnings.push(`${where} uses nothing: add "skills": true or "docs": "<path>"`);
+    result[name] = { skills: skills === true, ...(typeof docs === 'string' ? { docs } : {}) };
+  }
+  return result;
 }
 
 export function readConfig(projectDir: string): ProjectConfig {
@@ -47,6 +77,7 @@ export function readConfig(projectDir: string): ProjectConfig {
       else throw new HarnessError(`${CONFIG_FILE}: trust for "${name}" must be true or "pin"`);
     }
   }
+  const implicit = parseImplicit(raw['implicit'], warnings);
   const telemetry = parseTelemetry(raw['telemetry']);
-  return { exclude, replace: map('replace'), patch: map('patch'), trust, ...(telemetry ? { telemetry } : {}), warnings };
+  return { exclude, replace: map('replace'), patch: map('patch'), trust, implicit, ...(telemetry ? { telemetry } : {}), warnings };
 }

@@ -28,6 +28,13 @@
       "plugin": "tasty",
       "resolved": "https://registry.npmjs.org/@tenphi/tasty/-/tasty-3.19.2.tgz",
       "integrity": "sha512-/ZYcAgC955SXmXvz7qkWA8KqQ7NOaclonvZzFrlKvlZbyUpXW7nqgCaaV6ejSe+tH8jdYxlkBsdtLmrxsSa92w=="
+    },
+    "yaml": {
+      "version": "2.9.1",
+      "plugin": "yaml",
+      "implicit": true,
+      "resolved": "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz",
+      "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw=="
     }
   },
   "units": {
@@ -65,7 +72,7 @@
     },
     "harnesspm:docs": {
       "kind": "docs",
-      "hash": "b7fdc92d4bb90b37"
+      "hash": "b75b9feb837d8382"
     },
     "harnesspm:rules/generated-files": {
       "kind": "rules",
@@ -73,7 +80,7 @@
     },
     "harnesspm:rules/harnesspm-config": {
       "kind": "rules",
-      "hash": "bb47204d20846eed"
+      "hash": "096d35c16e55697a"
     },
     "harnesspm:skills/harnesspm-export": {
       "kind": "skills",
@@ -81,7 +88,7 @@
     },
     "harnesspm:skills/harnesspm-import": {
       "kind": "skills",
-      "hash": "7c7f2f9573aee9fc"
+      "hash": "032329148dac409e"
     },
     "harnesspm:skills/harnesspm-improve": {
       "kind": "skills",
@@ -118,6 +125,10 @@
     "tasty:scripts/styles": {
       "kind": "scripts",
       "hash": "81cc5cdaf184d3e4"
+    },
+    "yaml:docs": {
+      "kind": "docs",
+      "hash": "83dfa5990f3e4724"
     }
   },
   "patches": {

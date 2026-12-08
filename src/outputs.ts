@@ -25,6 +25,7 @@ import {
   wrapBlock,
   type PathFor,
 } from './render.ts';
+import type { DocsSource } from './manifest.ts';
 import { describeMembers, localRuleChanges, rulesById, skillAuthor, type FinalRule, type Resolution, type ResolvedPackage } from './resolve.ts';
 import { headings } from './sections.ts';
 import { AGENT_EVENTS, INDEX_FILE, describeSend, sameSend, telemetryState, type EventType, type Send, type TelemetryIndex } from './telemetry.ts';
@@ -165,16 +166,17 @@ function nestedAgentsDirs(projectDir: string): string[] {
  * The generated docs index (spec 2.7). A page with invalid frontmatter is listed without it, with a warning that names
  * the page by `label`. `display` gives the path the index links to, such as the page's copy.
  */
-function docsIndexText(dir: string, display: (file: string) => string, warnings: string[], label = display): string {
+function docsIndexText(pages: string[], display: (file: string) => string, warnings: string[], label = display): string {
   const lines = ['# Docs', ''];
-  for (const page of docsPages(dir)) {
+  for (const page of pages) {
     const { data, body, error } = tryFrontmatter(readText(page), label(page));
     if (error !== undefined) {
       const warning = `${error}. The docs index lists the page by its heading or file name.`;
       if (!warnings.includes(warning)) warnings.push(warning);
     }
-    const first = headings(body.split('\n')).find((h) => h.level === 1);
-    const title = typeof data['title'] === 'string' ? data['title'] : (first?.text ?? path.basename(page).replace(/\.mdx?$/, ''));
+    // A README's title often carries badges: HTML is left out of the title.
+    const first = headings(body.split('\n')).find((h) => h.level === 1)?.text.replace(/<[^>]*>/g, '').trim();
+    const title = typeof data['title'] === 'string' ? data['title'] : first || path.basename(page).replace(/\.mdx?$/, '');
     const description = typeof data['description'] === 'string' ? `: ${data['description']}` : '';
     lines.push(`- [${title}](${display(page)})${description}`);
   }
@@ -195,6 +197,12 @@ function docsPages(dir: string): string[] {
   walk(dir);
   return pages;
 }
+
+/** A docs unit's pages: its one page, or its folder's pages (spec 2.7, 3.8). */
+const docsUnitPages = (docs: DocsSource): string[] => (docs.file !== undefined ? [docs.file] : docsPages(docs.dir));
+
+/** A docs unit's own index, `llms.txt` in its folder. Docs that are one page have none: harnesspm writes it. */
+export const ownDocsIndex = (docs: DocsSource): string | undefined => (docs.file === undefined ? path.join(docs.dir, 'llms.txt') : undefined);
 
 const isRepoAdded = (pkg: ResolvedPackage): boolean => pkg.layer === 'added' && (pkg.scope === 'local' || pkg.entry === true);
 export const isUserLevel = (pkg: ResolvedPackage): boolean => pkg.layer === 'added' && pkg.scope === 'user' && !pkg.entry;
@@ -235,18 +243,19 @@ export function pathTools(res: Resolution, generatedRoot: (pkg: ResolvedPackage)
     docsIndex: (pkg) => {
       const docs = res.docs.find((d) => d.pkg === pkg);
       if (!docs) return undefined;
-      const llms = path.join(docs.dir, 'llms.txt');
+      const llms = ownDocsIndex(docs);
+      const own = llms !== undefined && isFile(llms);
       const copy = docsCopy(pkg);
       if (copy !== undefined) {
         // A package's own llms.txt is copied with its pages. A generated one lists the copies.
         const index = path.join(copy, 'llms.txt');
         // A warning names the package's page, which its owner fixes, not the copy.
-        if (!isFile(llms)) generated.set(index, docsIndexText(docs.dir, (file) => show(path.join(copy, path.relative(docs.dir, file))), warnings, display));
+        if (!own) generated.set(index, docsIndexText(docsUnitPages(docs), (file) => show(path.join(copy, path.relative(docs.dir, file))), warnings, display));
         return show(index);
       }
-      if (isFile(llms)) return display(llms);
+      if (own) return display(llms);
       const file = path.join(generatedRoot(pkg), 'docs', pkg.plugin, 'llms.txt');
-      generated.set(file, docsIndexText(docs.dir, display, warnings));
+      generated.set(file, docsIndexText(docsUnitPages(docs), display, warnings));
       return show(file);
     },
   };
@@ -258,7 +267,10 @@ export function pathTools(res: Resolution, generatedRoot: (pkg: ResolvedPackage)
  * A link that leaves the docs folder, such as `../README.md`, would lead nowhere in the copy, so it points at the
  * file in the installed package instead. The page keeps that link for the package's own readers, such as its website.
  */
-function docsCopyFiles(docsDir: string, copy: string, stablePath: (file: string) => string | undefined): Map<string, string> {
+function docsCopyFiles(docs: DocsSource, copy: string, stablePath: (file: string) => string | undefined): Map<string, string> {
+  const docsDir = docs.dir;
+  // Docs that are one page copy that page alone, so a link to any other file leaves the copy.
+  const inCopy = (target: string): boolean => (docs.file !== undefined ? target === docs.file : isInside(docsDir, target));
   const files = new Map<string, string>();
   const add = (source: string, rel: string): void => {
     const copied = path.join(copy, rel);
@@ -272,16 +284,16 @@ function docsCopyFiles(docsDir: string, copy: string, stablePath: (file: string)
       } catch {
         continue;
       }
-      const stable = isInside(docsDir, target) || !fs.existsSync(target) ? undefined : stablePath(target);
+      const stable = inCopy(target) || !fs.existsSync(target) ? undefined : stablePath(target);
       if (stable === undefined) continue;
       out += text.slice(last, index) + encodeURI(relPosix(path.dirname(copied), stable));
       last = index + link.length;
     }
     files.set(copied, out + text.slice(last));
   };
-  for (const page of docsPages(docsDir)) add(page, path.relative(docsDir, page));
-  const llms = path.join(docsDir, 'llms.txt');
-  if (isFile(llms)) add(llms, 'llms.txt');
+  for (const page of docsUnitPages(docs)) add(page, path.relative(docsDir, page));
+  const llms = ownDocsIndex(docs);
+  if (llms !== undefined && isFile(llms)) add(llms, 'llms.txt');
   return files;
 }
 
@@ -363,6 +375,20 @@ export function computePlan(team: Resolution | undefined, full: Resolution, opti
     seenRoots.add(real);
     return true;
   });
+  /**
+   * Whether another tool, such as pnpm, already links `folder` into `root` (spec 4.3, note 9). harnesspm's own links
+   * lead through node_modules/.harnesspm/, so they never count, and the next sync removes one that is no longer needed.
+   */
+  const ours = path.join(projectDir, STATE_DIR) + path.sep;
+  const linkedByOthers = (root: string, folder: string): boolean => {
+    const real = realOrSame(folder);
+    return listDir(root).some((entry) => {
+      const link = path.join(root, entry);
+      if (!isSymlink(link)) return false;
+      if (path.resolve(root, fs.readlinkSync(link)).startsWith(ours)) return false;
+      return realOrSame(link) === real;
+    });
+  };
   const addLink = (linkPath: string, target: string, into: Set<string>): void => {
     if (exists(linkPath) && !isSymlink(linkPath)) {
       warnings.push(`${relPosix(projectDir, linkPath)} exists and is not a harnesspm link; left as it is`);
@@ -422,7 +448,7 @@ export function computePlan(team: Resolution | undefined, full: Resolution, opti
     for (const docs of team.docs) {
       const copy = teamTools.docsCopy(docs.pkg);
       if (copy === undefined) continue;
-      for (const [file, text] of docsCopyFiles(docs.dir, copy, teamTools.stablePath)) teamGenerated.set(file, text);
+      for (const [file, text] of docsCopyFiles(docs, copy, teamTools.stablePath)) teamGenerated.set(file, text);
       docsCopies.set(docs.pkg, copy);
     }
     const rgFile = path.join(projectDir, '.rgignore');
@@ -549,7 +575,11 @@ export function computePlan(team: Resolution | undefined, full: Resolution, opti
       if (copy === null) continue;
       if (copy !== undefined) target = copy;
     }
-    for (const root of roots) addLink(path.join(root, skill.name), target, added ? addedExcludes : teamExcludes);
+    for (const root of roots) {
+      // One link per skill: pnpm links an approved package's root skills by itself (spec 3.8, rule 7).
+      if (skill.pkg.implicit && !skill.replacedBy && linkedByOthers(root, skill.original)) continue;
+      addLink(path.join(root, skill.name), target, added ? addedExcludes : teamExcludes);
+    }
   }
 
   // `root` is the real path, as the agent names files in its tool calls, for Claude Code's `if` conditions (spec 5.2).
@@ -652,12 +682,14 @@ function telemetryIndexFor(
     skills: {},
     blocks: Object.fromEntries(blocks),
   };
-  for (const pkg of res.packages.filter(team)) index.packages[pkg.plugin] = { package: pkg.name, version: pkg.version };
+  for (const pkg of res.packages.filter(team)) index.packages[pkg.plugin] = { package: pkg.name, version: pkg.version, ...(pkg.implicit ? { implicit: true as const } : {}) };
   for (const rule of res.rules.filter((r) => team(r.pkg))) {
     for (const file of [rule.original, rule.source, generatedRule(rule)]) index.files[realOrSame(file)] = rule.id;
   }
   for (const docs of res.docs.filter((d) => team(d.pkg))) {
-    index.dirs[realOrSame(docs.dir)] = docs.id;
+    // Docs that are one page own that file, not its folder: an implicit harness's README.md sits at the package root.
+    if (docs.file !== undefined) index.files[realOrSame(docs.file)] = docs.id;
+    else index.dirs[realOrSame(docs.dir)] = docs.id;
     index.files[realOrSame(generatedDocsIndex(docs.pkg))] = docs.id;
     // The copy may not exist yet, so its real path comes from the project's.
     const copy = docsCopies.get(docs.pkg);

@@ -50,6 +50,8 @@ npx -y @harnesspm/cli init
 
 `init` installs `@harnesspm/cli` as a dev dependency, then sets the project up. Every full install, such as `npm install` or `pnpm install`, then runs `harnesspm sync`. It finds the harness of each dependency, follows `extends` chains, applies the project's changes, and writes each agent's native files. The project commits the generated block in `AGENTS.md` and `harnesspm.lock.json`, so upgrades show up in pull requests.
 
+A dependency without a harness can still give its skills and docs: the project lists it in `implicit` in `harnesspm.json` ([3.8](03-resolution.md#38-implicit-harnesses)).
+
 ### Add on top
 
 ```bash
@@ -92,6 +94,7 @@ npx -y @harnesspm/cli why tasty:rules/state-maps
 | --- | --- |
 | **Harness** | Everything an agent needs for a codebase: rules, docs, skills, sub-agents, scripts, hooks, MCP servers, permissions. |
 | **Harness package** | An npm package, git repository or folder that has a `harness/` folder. |
+| **Implicit harness** | The skills and docs of a dependency without a `harness/` folder: the skills in a `skills/` folder at its root, and the docs folder or file that the project names. harnesspm reads it only for the packages that `implicit` in `harnesspm.json` lists. Its units are **implicit units**, and its plugin name comes from the package name ([3.8](03-resolution.md#38-implicit-harnesses)). |
 | **Plugin name** | The `name` in a harness's `plugin.json`. It starts every unit ID of that harness. |
 | **Unit** | One item in a harness, such as one rule or one script. Each unit has an ID, such as `uikit:rules/forms`. |
 | **Patch** | A Markdown file that replaces, adds or removes sections of a rule and keeps the rest. |
@@ -147,6 +150,7 @@ Every feature serves at least one of these. Each must take as few steps as possi
 | S20 | A session starts in a folder above several repositories, such as a Claude Code cloud session with more than one, a person's folder of clones, or a job runner's work folder | `npx -y @harnesspm/cli sync` in that folder, after the installs: in the environment's setup script, once on a person's machine, or in the runner's checkout step. Each repository's hooks run there, and a block in that folder's `AGENTS.md` names each repository and its `help` command. A later sync of a repository keeps its entries there current. The `SessionStart` hook of an added harness syncs that folder too, so each repository gets its project entry. |
 | S21 | An agent looks for a dependency's docs with its search tool, not through the block | Nothing: `init` adds one `/.harnesspm/` line to `.gitignore`, so formatters skip the copies. `sync` and `fetch` copy every dependency's docs into `.harnesspm/docs/`, and a `.rgignore` that git ignores lets search tools in. |
 | S22 | A repository arrives during a session, such as one the agent clones or a person attaches, and an added harness has an entry for it | `npx -y @harnesspm/cli -C <clone> sync`, then the agent reads the clone's `CLAUDE.local.md`. In a parent folder, `sync` there covers every repository right below it. Where the clone lives decides whether later sessions keep it current ([7.7](07-added.md#77-repositories-that-arrive-during-a-session)). |
+| S23 | A project uses agent material that a dependency ships without a harness, such as TanStack Router's skills or the Next.js docs | One entry per package in `implicit` in `harnesspm.json`: `"skills": true` for the skills in its root `skills/` folder, `"docs": "<path>"` for a docs folder or file in it. The report names the direct dependencies that ship skills, with the entry that uses them ([3.8](03-resolution.md#38-implicit-harnesses)). |
 
 ## 1.7 What is committed
 

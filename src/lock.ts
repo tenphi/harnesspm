@@ -13,6 +13,8 @@ export interface LockPackage {
   version?: string;
   plugin: string;
   project?: true;
+  /** A package without a harness that the project lists in `implicit` (spec 3.8). */
+  implicit?: true;
   resolved?: string;
   integrity?: string;
   approved?: string;
@@ -47,7 +49,9 @@ function hashDir(dir: string, includes: (rel: string) => boolean = () => true): 
  * can be a package's source folder, with pages next to the code, so a change to any other file leaves the docs
  * hash as it is.
  */
-function docsHash(dir: string): string {
+function docsHash(dir: string, file?: string): string {
+  // Docs that are one page, such as an implicit harness's README.md (spec 3.8).
+  if (file !== undefined) return hash(`${path.basename(file)}\n${readText(file)}`);
   const keeps = gitKeeps(dir);
   return hashDir(dir, (rel) => (rel === 'llms.txt' || /\.mdx?$/.test(rel)) && keeps(rel));
 }
@@ -185,7 +189,7 @@ export function buildLock(res: Resolution, previous: Lock | undefined, telemetry
       packages[pkg.name] = { plugin: pkg.plugin, project: true };
       continue;
     }
-    const entry: LockPackage = { version: pkg.version, plugin: pkg.plugin, ...lookup(pkg.name, pkg.version) };
+    const entry: LockPackage = { version: pkg.version, plugin: pkg.plugin, ...(pkg.implicit ? { implicit: true as const } : {}), ...lookup(pkg.name, pkg.version) };
     if (res.config.trust[pkg.name] === 'pin') {
       const approved = previous?.packages[pkg.name]?.approved;
       entry.approved = approved ?? pkg.version;
@@ -200,7 +204,7 @@ export function buildLock(res: Resolution, previous: Lock | undefined, telemetry
     if (Object.keys(sections).length > 0) patches[id] = sections;
   }
   for (const skill of res.skills) units[skill.id] = { kind: 'skills', hash: hashDir(skill.dir) };
-  for (const docs of res.docs) units[docs.id] = { kind: 'docs', hash: docsHash(docs.dir) };
+  for (const docs of res.docs) units[docs.id] = { kind: 'docs', hash: docsHash(docs.dir, docs.file) };
   for (const script of res.scripts) units[script.id] = { kind: 'scripts', hash: isFile(script.file) ? hash(readText(script.file)) : 'missing' };
   for (const hook of res.hooks) units[hook.id] = { kind: 'hooks', hash: hash(JSON.stringify([hook.event, hook.matchers, hook.run, hook.timeout ?? null])) };
   for (const server of res.mcp) units[server.id] = { kind: 'mcp', hash: hash(JSON.stringify(server.config)) };

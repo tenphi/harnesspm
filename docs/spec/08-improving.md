@@ -23,13 +23,23 @@ rules       ~/.harnesspm/harnesses/alex/AGENTS.md
 editable    yes
 ```
 
+A unit of an [implicit harness](03-resolution.md#38-implicit-harnesses) comes from a package that has no harness of its own:
+
+```text
+$ npx -y @harnesspm/cli why tanstack-react-router:skills/react-router
+owner       dependency @tanstack/react-router 1.171.0, no harness, listed in implicit
+source      node_modules/.harnesspm/pkgs/@tanstack/react-router/skills/react-router/SKILL.md
+repository  git+https://github.com/TanStack/router.git
+editable    no. Add a `replace` or `exclude` in harnesspm.json, remove the package from `implicit`, or propose the change upstream, where the package could also ship a harness.
+```
+
 An agent also sees the IDs of a project entry's units, in `CLAUDE.local.md` of the repository the entry is for. Where that entry does not apply, such as in another repository or in a folder above the clones, `why` still finds such a unit: it searches the entries of the harnesses added with user scope. The owner line then names the remotes the entry is for, such as `(user scope, entry for github.com/cube-js/cube-ui-kit)`.
 
 ## 8.2 Three owners
 
 | Owner | Where the source is | How the agent changes it |
 | --- | --- | --- |
-| 📦 Dependency | `node_modules`, read-only | Now: a `patch` for a small change, or a `replace` or `exclude`, in the project (for the team) or in an added harness (for its owner). Later: a proposal to the package's `repository`. |
+| 📦 Dependency | `node_modules`, read-only | Now: a `patch` for a small change, or a `replace` or `exclude`, in the project (for the team) or in an added harness (for its owner). Later: a proposal to the package's `repository`. An implicit harness has no rules to patch: `replace` or `exclude` its skills, or change its entry in `implicit`. |
 | 🏢 Project | The project repository | Edit the file, like any other change in that repository. |
 | ➕ Added harness | Its working copy or folder | Edit the file there. |
 

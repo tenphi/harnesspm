@@ -28,7 +28,7 @@ import { createPatch, createUnit, KINDS, resolveTarget, type Kind } from './new.
 import { reviewedState, type Reviewed } from './reviewed.ts';
 import { hookInput, skipsHook } from './hook-filter.ts';
 import { Refused, refusedInHook, runMcp, runScript, type RunContext } from './run.ts';
-import { DOCS_EXCLUDE, DOCS_PROBE, pathTools } from './outputs.ts';
+import { DOCS_EXCLUDE, DOCS_PROBE, ownDocsIndex, pathTools } from './outputs.ts';
 import { afterInit, EVERY_COMMAND, nextAfterNew, startText, version } from './start.ts';
 import { alwaysOnText, blockRange, helpTarget, ruleBodyWithoutTitle, type PathFor } from './render.ts';
 import { describeMembers, localRuleChanges, resolve, resolvePackageDir, rulesForDirectory, type FinalAgent, type FinalHook, type FinalMcp, type FinalPermissions, type FinalRule, type FinalScript, type FinalSkill, type Resolution, type ResolvedPackage } from './resolve.ts';
@@ -489,6 +489,17 @@ function untrustedTools(team: Resolution): { lines: string[]; packages: string[]
  * install hook, the import in CLAUDE.md and the `.gitignore` line, syncs, and reports what waits for a person and what
  * to commit.
  */
+/**
+ * Direct dependencies that ship skills in a root `skills/` folder without a harness, with the `implicit` entry that
+ * uses them (spec 3.8, rule 1). harnesspm reads none of them until the project lists them.
+ */
+function implicitAdvice(names: string[]): string | undefined {
+  if (names.length === 0) return undefined;
+  const list = names.join(', ');
+  const entry = `"implicit": { ${names.map((name) => `"${name}": { "skills": true }`).join(', ')} }`;
+  return `${list} ${names.length === 1 ? 'ships' : 'ship'} skills without a harness, which harnesspm leaves out. To use them, add ${entry} to ${CONFIG_FILE}.`;
+}
+
 export function init(projectDir: string, out: Output): number {
   const pkgFile = path.join(projectDir, 'package.json');
   if (!isFile(pkgFile)) throw new HarnessError(`No package.json here, so there is no project to set up. \`${NPX_ANY}\` names the tasks for this folder.`);
@@ -569,6 +580,11 @@ export function init(projectDir: string, out: Output): number {
       out.log(`  To turn one on, a person adds its package to "trust" in ${CONFIG_FILE}${step} An agent never changes "trust" itself.`);
     }
     for (const line of others) out.log(`  - ${line}`);
+  }
+  const advice = implicitAdvice(team?.implicitCandidates ?? []);
+  if (advice !== undefined) {
+    out.log('');
+    out.log(`Skills from dependencies without a harness: ${advice} Ask the person first: each skill adds to the agent's context.`);
   }
   out.log('');
   for (const line of afterInit(filesToCommit(projectDir), waiting)) out.log(line);
@@ -819,13 +835,14 @@ const linkPointsTo = (link: string, target: string): boolean => {
 function summary(projectDir: string, resolved: Resolved, plan: Plan | undefined, out: Output): void {
   const res = resolved.team ?? resolved.full;
   const deps = res.packages.filter((p) => p.layer === 'dependencies');
-  const describe = (name: string, version: string): string => `${name} ${version}`;
+  // An implicit harness says that its package has no harness (spec 3.8).
+  const describe = (pkg: ResolvedPackage): string => `${pkg.name} ${pkg.version}${pkg.implicit ? ' (no harness)' : ''}`;
   const tops = deps.filter((p) => p.direct);
   const parts = tops.map((p) => {
-    const below = deps.filter((d) => p.closure.has(d.name)).map((d) => describe(d.name, d.version));
-    return below.length > 0 ? `${describe(p.name, p.version)} → ${below.join(', ')}` : describe(p.name, p.version);
+    const below = deps.filter((d) => p.closure.has(d.name)).map(describe);
+    return below.length > 0 ? `${describe(p)} → ${below.join(', ')}` : describe(p);
   });
-  parts.push(...deps.filter((d) => !d.direct && !tops.some((t) => t.closure.has(d.name))).map((d) => describe(d.name, d.version)));
+  parts.push(...deps.filter((d) => !d.direct && !tops.some((t) => t.closure.has(d.name))).map(describe));
   out.log(`📦 dependencies  ${parts.length > 0 ? parts.join(' · ') : 'none'}`);
 
   const own = res.packages.find((p) => p.layer === 'project');
@@ -924,6 +941,8 @@ function report(cwd: string, out: Output): number {
     else if (bytes > 28 * 1024) outputs.push({ level: 'warn', text: "AGENTS.md is close to Codex's 32 KiB limit. Move details into on-demand rules or docs." });
     for (const miss of [...lateBlocks(projectDir, plan), ...codexMisses(projectDir, plan)]) outputs.push({ level: 'warn', text: miss });
   }
+  const advice = implicitAdvice(resolved.team?.implicitCandidates ?? []);
+  if (advice !== undefined) outputs.push({ level: 'info', text: advice });
   if (outputs.length > 0) groups.push(['📝 Outputs', outputs]);
 
   for (const [title, findings] of groups) {
@@ -1008,13 +1027,14 @@ export function why(cwd: string, id: string, out: Output): number {
     throw new HarnessError(`No unit ${id}.${near.length > 0 ? ` Units of ${plugin}: ${near.join(', ')}` : ''}`);
   }
   if (pkg.layer !== 'added') {
-    sendEvent(readTelemetryState(res.projectDir), eventContext(res), { type: 'why', ...commandCaller(), unit: id, package: pkg.name, version: pkg.version, ...outsideField(res.projectDir) });
+    sendEvent(readTelemetryState(res.projectDir), eventContext(res), { type: 'why', ...commandCaller(), unit: id, package: pkg.name, version: pkg.version, ...(pkg.implicit ? { implicit: true } : {}), ...outsideField(res.projectDir) });
   }
   if (pkg.layer === 'project') row('owner', `project ${pkg.name} (harness/)`);
   else if (pkg.layer === 'added') {
     const entry = pkg.entry ? `, entry for ${elsewhere ? elsewhere.remotes.join(', ') : 'this repository'}` : '';
     row('owner', `added ${pkg.added!.source.spec} (${pkg.scope} scope${entry})`);
   }
+  else if (pkg.implicit) row('owner', `dependency ${pkg.name} ${pkg.version}, no harness, listed in implicit`);
   else row('owner', `dependency ${pkg.name} ${pkg.version}${pkg.via !== undefined ? ` (via ${pkg.via})` : ''}`);
   if (rules.length > 0) {
     for (const rule of rules) {
@@ -1025,7 +1045,7 @@ export function why(cwd: string, id: string, out: Output): number {
       for (const p of rule.patches) row('patch', `${p.patch} (from ${p.by})`);
     }
   } else {
-    row('source', rel(skill ? path.join(skill.dir, 'SKILL.md') : docs ? docs.dir : execSource(exec!)));
+    row('source', rel(skill ? path.join(skill.dir, 'SKILL.md') : docs ? (docs.file ?? docs.dir) : execSource(exec!)));
   }
   // An entry's script runs only in its repository.
   if (exec?.kind === 'scripts' && !elsewhere) row('run', `${toolCommand(res.projectDir)} run ${pkg.plugin}:${exec.name}`);
@@ -1054,6 +1074,9 @@ export function why(cwd: string, id: string, out: Output): number {
   if (pkg.layer === 'project') row('editable', `yes. Edit the source, then run \`${NPX_ANY} sync\`.`);
   else if (pkg.layer === 'added') {
     row('editable', pkg.added!.source.editable ? "yes. Edit the source, then save it the way that harness's rules say." : 'no: it comes from npm. Change it in its own repository.');
+  } else if (pkg.implicit) {
+    // An implicit harness has no rules to patch (spec 8.2).
+    row('editable', `no. Add a \`replace\` or \`exclude\` in ${CONFIG_FILE}, remove the package from \`implicit\`, or propose the change upstream, where the package could also ship a harness.`);
   } else row('editable', `no. Add a \`patch\`, \`replace\` or \`exclude\` in ${CONFIG_FILE}, or propose the change upstream.`);
   return 0;
 }
@@ -1206,9 +1229,9 @@ function helpView(cwd: string, out: Output): HelpView | undefined {
         const index = projectPaths.docsIndex(pkg);
         const docs = res.docs.find((d) => d.pkg === pkg);
         if (index === undefined || docs === undefined) return undefined;
-        // The copy in .harnesspm/docs exists after a sync or a fetch. Else the package's own index, or its folder.
-        const own = path.join(docs.dir, 'llms.txt');
-        return shown(existing(index, isFile(own) ? own : docs.dir));
+        // The copy in .harnesspm/docs exists after a sync or a fetch. Else the package's own index, or its folder or page.
+        const own = ownDocsIndex(docs);
+        return shown(existing(index, own !== undefined && isFile(own) ? own : (docs.file ?? docs.dir)));
       },
     },
     file: (file) => shown(existing(display(file), file)),
@@ -1261,7 +1284,7 @@ export function projectHelp(cwd: string, out: Output): number | undefined {
       const name =
         pkg.layer === 'added'
           ? `${pkg.plugin} (added ${pkg.added?.source.spec ?? pkg.plugin}${pkg.scope !== undefined ? `, ${pkg.scope} scope` : ''})`
-          : `${pkg.name}${pkg.via !== undefined ? ` (via ${pkg.via})` : pkg.layer === 'project' ? ' (this project)' : ''}`;
+          : `${pkg.name}${pkg.via !== undefined ? ` (via ${pkg.via})` : pkg.layer === 'project' ? ' (this project)' : pkg.implicit ? ' (no harness)' : ''}`;
       return `- ${name}${covers !== '' ? ` — ${covers}` : ''}. ${parts.length > 0 ? `${parts.join(', ')}: ` : ''}\`${command} help ${helpTarget(pkg)}\``;
     });
   out.log(lines.length > 0 ? lines.join('\n') : 'No harness units yet.');
@@ -1330,7 +1353,7 @@ function mcpLine(view: HelpView, server: FinalMcp): string {
 function packageHelp(view: HelpView, pkg: ResolvedPackage): string {
   const { res } = view;
   const parts: string[] = [];
-  const where = pkg.layer === 'project' ? 'this project' : pkg.layer === 'added' ? `added ${pkg.added?.source.spec ?? pkg.plugin}` : `${pkg.version}${pkg.via !== undefined ? `, via ${pkg.via}` : ''}`;
+  const where = pkg.layer === 'project' ? 'this project' : pkg.layer === 'added' ? `added ${pkg.added?.source.spec ?? pkg.plugin}` : `${pkg.version}${pkg.via !== undefined ? `, via ${pkg.via}` : ''}${pkg.implicit ? ', no harness' : ''}`;
   // An entry repeats its harness's manifest, so its heading names the repository instead of the description.
   parts.push(pkg.entry ? `# ${pkg.plugin}: entry for this repository (${where})` : `# ${pkg.name} (${where}), plugin ${pkg.plugin}${pkg.description !== undefined ? `\n\n${pkg.description}` : ''}`);
   const trusted = view.trusted(pkg);
@@ -1402,7 +1425,7 @@ export function targetHelp(cwd: string, target: string, out: Output): number {
     const repository = readIndex(res.projectDir)?.repository;
     const ctx = { ...eventContext(res), ...(repository !== undefined ? { repository } : {}) };
     const unit = rule?.id ?? script?.id;
-    sendEvent(readTelemetryState(res.projectDir), ctx, { type: 'help', ...commandCaller(), ...(unit !== undefined ? { unit } : {}), package: owner.name, version: owner.version, ...outsideField(view.projectDir) }, callerInside(view.projectDir) ? process.cwd() : view.projectDir);
+    sendEvent(readTelemetryState(res.projectDir), ctx, { type: 'help', ...commandCaller(), ...(unit !== undefined ? { unit } : {}), package: owner.name, version: owner.version, ...(owner.implicit ? { implicit: true } : {}), ...outsideField(view.projectDir) }, callerInside(view.projectDir) ? process.cwd() : view.projectDir);
   }
   return 0;
 }

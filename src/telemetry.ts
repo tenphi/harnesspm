@@ -318,8 +318,8 @@ export interface TelemetryIndex {
   /** `<host>/<path>` of the `origin` remote, so a hook does not ask git each time. */
   repository?: string;
   workspaces: string[];
-  /** Plugin name → its package. */
-  packages: Record<string, { package: string; version: string }>;
+  /** Plugin name → its package. `implicit` marks a package without a harness (spec 3.8). */
+  packages: Record<string, { package: string; version: string; implicit?: true }>;
   /** Real path of a file → unit ID: rule files, generated rules, generated docs indexes. */
   files: Record<string, string>;
   /** Real path of a folder → unit ID: skill folders and docs folders. */
@@ -399,7 +399,7 @@ export function agentEvents(payload: Record<string, unknown>, index: TelemetryIn
   } else return [];
   return found.map(({ unit, page }) => {
     const pkg = index.packages[unit.slice(0, unit.indexOf(':'))];
-    return { type, unit, package: pkg?.package, version: pkg?.version, page, via };
+    return { type, unit, package: pkg?.package, version: pkg?.version, page, via, ...(pkg?.implicit ? { implicit: true } : {}) };
   });
 }
 
