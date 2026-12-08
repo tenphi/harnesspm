@@ -2,8 +2,8 @@
 
 **In short**
 
-- 13.1 to 13.8 are **decided**. They stay here as a record of why. A cloud probe settled 13.8.
-- 13.9 to 13.11 are **open**. Each names the test or signal that settles it.
+- 13.1 to 13.9 are **decided**. They stay here as a record of why. A cloud probe settled 13.8.
+- 13.10, 13.11 and 13.13 to 13.15 are **open**. Each names the test or signal that settles it. Part of 13.13 is decided.
 - 13.12 lists options that were removed and may come back.
 
 ## Decided
@@ -45,11 +45,11 @@ A team cannot mark a rule as one a person cannot exclude. Nothing could enforce 
 
 Not needed. A cloud probe in November 2026 showed that a `.claude/settings.local.json` written in the clone, also by a `SessionStart` hook, is read in the same session: its `env` applies and its hooks fire. Team hooks and permissions stay in that per-machine file.
 
-## Open
-
 ### 13.9 Upgrade report
 
-After an upgrade, the diff of the managed block and the lock shows what changed. **Signal:** reviewers find the raw diff hard to read. **Then:** add `harnesspm diff`.
+**Decision:** `harnesspm diff [<ref>]` ([10.1](10-cli.md#101-projects)). The diff of the block and the lock says which units changed, by hash, but not how. `diff` compares the lock at the reviewed commit with the current one and prints the text of each unit that a new version changed, from the old version's tarball. So a reviewer reads a rule's new wording, or a trusted script's new code, without opening the package. The project's own units are left to `git diff`, which shows them already.
+
+## Open
 
 ### 13.10 Structured project relations
 
@@ -64,13 +64,16 @@ Every ❓ in [research/agent-capabilities.md](https://github.com/tenphi/harnessp
 - Codex reads `developer_instructions` from a trusted project's `.codex/config.toml`.
 - A real agent improves a harness the intended way. A headless Claude Code run, asked to fix a dependency's rule for the team, used the `harnesspm-improve` skill, `why`, `new patch` and `sync`; asked to remember a preference for all projects, it wrote a rule into the person's added harness with `new rule --to` and saved it the way that harness's `AGENTS.md` said: a commit with the required prefix, pushed to `main` ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#claude-code)).
 - Telemetry's agent events work in a headless Claude Code run, and a project rule built from the template in [14.8](14-telemetry.md#148-reporting-harness-problems) led the agent to report a failing harness tool with `harnesspm why` output, unprompted ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#claude-code)).
+- In a hook's `if`, Claude Code reads no braces, and a rule matches a file by the path the tool names and by its real path, so the conditions of [5.2](05-executables.md#52-hooks) hold through links. Hooks and commands see the same `CLAUDE_CODE_SESSION_ID` in headless runs, also after a resume; interactive sessions on macOS stay open ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#settings-hooks-permissions)).
 - A headless Claude Code run uses what harnesspm writes: hooks, allow and deny rules, local-scope MCP servers, sub-agents, and skills linked from inside or outside the repository ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#claude-code)). Codex outputs are checked only against its source and docs, because no Codex CLI was available.
 
 ### 13.13 The reviewed state in hook runs
 
-A hook run may add entries ([6.2](06-trust.md#62-trusting-a-package), rule 4). So the `SessionStart` hook that `harnesspm add` installs ([7.5](07-added.md#75-applying-in-every-repository)) grants what the working tree holds, including an agent's edit from an earlier session. Checks 1 and 2 of the reviewed state could apply to hook runs too, but that changes what a hook run may grant. **Signal:** an agent's own harness edit is granted through that hook in a real session. **Then:** apply the reviewed-state check to the repository's entries in hook runs.
+A hook run may add entries ([6.2](06-trust.md#62-trusting-a-package), rule 4). So the `SessionStart` hook that `harnesspm add` installs ([7.5](07-added.md#75-applying-in-every-repository)) grants what the working tree holds, including an agent's edit from an earlier session. Checks 1 and 2 of the reviewed state could apply to hook runs too, but that changes what a hook run may grant.
 
-Since the hook runs `update`, it also grants what arrives through a fetch: a push to an added harness's remote is granted at the next session start, as `"trust": true` grants a team package's upgrade. Holding such entries for one run would not last, because the next session's hook grants what the working copy then holds. A lasting hold needs a per-source record of the commit a person last granted, much like the lock records a `"pin"` approval. **Signal:** people add harnesses whose pushes they do not control, beyond an npm source with a fixed version. **Then:** record the granted commit per git source, and hold executables that arrive through the hook until `approve`.
+**Decided for now:** a hook run keeps granting, and says so. When it adds the repository's entries outside the reviewed state, it records which and why; the `sync` event carries them in `granted`, and `status` lists them until the repository is as reviewed again or a person runs `sync` or `approve` (6.2, rule 4). **Signal:** that record, or the event, shows an agent's own harness edit granted through the hook in a real session. **Then:** apply the reviewed-state check to the repository's entries in hook runs.
+
+Since the hook runs `update`, it also grants what arrives through a fetch: a push to an added harness's remote is granted at the next session start, as `"trust": true` grants a team package's upgrade. **Decided:** `add` stays the trust decision for a source and its future pushes. A person's own harness is where agents save what they learn ([08-improving.md](08-improving.md)): holding its pushes would stop that loop at every session, and a cloud session gives the person no terminal to approve them. Holding such entries for one run would not last anyway, because the next session's hook grants what the working copy then holds. A lasting hold needs a per-source record of the commit a person last granted, much like the lock records a `"pin"` approval. **Signal:** people add harnesses whose pushes they do not control, beyond an npm source with a fixed version. **Then:** record the granted commit per git source, and hold executables that arrive through the hook until `approve`.
 
 ### 13.14 Entry hooks in a parent folder
 

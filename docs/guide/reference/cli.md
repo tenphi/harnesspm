@@ -7,7 +7,7 @@ description: Every harnesspm command and option, with exit codes.
 **In short**
 
 - Every task starts with `npx -y @harnesspm/cli`. In a project it prints the project's report; elsewhere, what the folder is and the command for each task. Each command prints the next step.
-- Projects use `init`, `sync`, `status`, `doctor`, `why`, `approve` and `run`. Jobs without an install use `fetch`.
+- Projects use `init`, `sync`, `status`, `doctor`, `why`, `approve` and `run`. Reviewers use `diff`. Jobs without an install use `fetch`.
 - Authors use `check` and `new`. People use `add`, `remove` and `update` for harnesses on top of the repository's.
 - `npx -y @harnesspm/cli …` works everywhere: in a project that depends on harnesspm, npx runs the installed version, and elsewhere npx downloads it. harnesspm never uses the bare `npx harnesspm …`.
 - From another folder, such as a session above a clone, add `-C <dir>` before the command.
@@ -27,6 +27,7 @@ The npm package is `@harnesspm/cli`. The command it installs is `harnesspm`. `np
 | `harnesspm doctor` | The same report. Exits `1` when a check fails. |
 | `harnesspm why <ID>` | A unit's owner, source, repository and whether it is editable. For a script, also its command and trust. It also finds a unit of your project entries from any folder. |
 | `harnesspm approve [<package>]` | The person's step: writes what an agent could not grant, such as the hooks and allow rules of a package just added to `trust`, and approves a `"pin"` package's new version. A person runs it. |
+| `harnesspm diff [<ref>]` | What changed in the harness since `<ref>`, or since where your branch meets the default branch (`origin/HEAD`): package versions, the units added, removed and changed, and the text diff of each unit that a new version changed. It downloads old versions as `fetch` does and runs none of their code. Your project's own units point at `git diff`. Exits `0`. |
 | `harnesspm run [--agent <agent> [--paths <patterns>]] <plugin>:<script> [-- args]` | Runs a script of a trusted package, at the version in the lock, in the current folder. Without an install, it runs the script from the fetched packages, and says what is missing when there are none. |
 | `harnesspm fetch` | Downloads only the harness packages in the lock and checks their integrity. Runs no package code. For jobs that do not install dependencies. |
 | `harnesspm help` | Inside a project, or with `-C`, the project's packages, one line each, across its workspaces. Fetches first when the project has neither an install nor fetched packages. Elsewhere, every command, as `--help` prints. |

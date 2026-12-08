@@ -8,7 +8,7 @@ description: What a project gets from the harness of its dependencies, how upgra
 
 - After `npx -y @harnesspm/cli init`, every full install gives your agents the harness of the versions you installed.
 - Your agents read rules and pointers in `AGENTS.md`, and skills, sub-agents and tools in their own folders.
-- Upgrades show up in pull requests as changes to the managed block and the lock.
+- Upgrades show up in pull requests as changes to the managed block and the lock. `npx -y @harnesspm/cli diff` shows the text that changed.
 - A dependency without a harness gives its skills and docs only when you list it in `implicit`.
 
 Set the project up first with [Get started](./setup.md).
@@ -110,6 +110,14 @@ The pull request shows the change. The lock records each package's version and e
 -      "hash": "54ba39c0298593bc"
 +      "hash": "45e6351947d862a9"
 ```
+
+The lock says which units changed, not how. To read the new text, run:
+
+```bash
+npx -y @harnesspm/cli diff
+```
+
+It compares the lock where your branch meets the default branch with the lock in your folder. It lists the packages and units that changed, then the text diff of each changed rule, skill, docs page and tool, at its path in the package. It downloads the old version as `fetch` does, checks its integrity, and runs none of its code. For a trusted package, it names the changed tools that run without a person's approval. `diff main` or `diff <commit>` compares with another commit. Units of your project's own harness point at `git diff`, which already shows them.
 
 When an upgrade changes a section that your patch replaces or removes, `sync` warns and names the section, because your patch may be out of date.
 

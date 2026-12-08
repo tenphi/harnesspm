@@ -42,7 +42,7 @@ Until you trust a package, its executable units are **pending**. `sync` lists th
 
 | Value | Meaning | For |
 | --- | --- | --- |
-| `true` | Active, also after upgrades. The lock diff shows changes. | Your team's own packages |
+| `true` | Active, also after upgrades. The lock diff shows changes, and `diff` shows their text. | Your team's own packages |
 | `"pin"` | Active only in the version approved in the lock. A new version stays off until `npx -y @harnesspm/cli approve`. | Packages your team does not control |
 | missing | Off. The units stay pending. | Everything else |
 
@@ -71,7 +71,7 @@ This example is from a repository where the agent has just set up harnesspm, and
 
 A change that a person already reviewed needs no step. When a teammate's merged pull request adds a hook, the agent's next install writes it. The repository is then in its reviewed state: `harnesspm.json`, the lock and the harness files are as the default branch has them, and the install reproduces the lock. The agent's own edits, committed or not, and an install that the lock does not record still wait, and the line says what differs. The check reads `origin/HEAD`; `git remote set-head origin --auto` sets it when a clone lacks it.
 
-harnesspm tells a model run from the markers that Claude Code and Codex set on commands their models run. A hook runs from settings a person wrote, so a hook may add entries. The markers stop accidents, such as an install that the model starts. A model that unsets them on purpose is not stopped. See [trusting a package](https://github.com/tenphi/harnesspm/blob/main/docs/spec/06-trust.md#62-trusting-a-package) for the exact markers.
+harnesspm tells a model run from the markers that Claude Code and Codex set on commands their models run. A hook runs from settings a person wrote, so a hook may add entries. When a Claude Code hook adds entries outside the reviewed state, such as the agent's own edit at the next session start, `status` lists them under "Waiting for a person" until the change is merged or you run `sync` or `approve`, and the `sync` telemetry event names them. The markers stop accidents, such as an install that the model starts. A model that unsets them on purpose is not stopped. See [trusting a package](https://github.com/tenphi/harnesspm/blob/main/docs/spec/06-trust.md#62-trusting-a-package) for the exact markers.
 
 The agents keep their own gates too. Codex loads project `.codex/` files only in a trusted project and asks you to review each hook once ([sources](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#codex)).
 

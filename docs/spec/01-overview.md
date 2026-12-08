@@ -132,7 +132,7 @@ Every feature serves at least one of these. Each must take as few steps as possi
 | S2 | A library builds on upstream harness | Lists the upstream packages in `extends`, adds its own units. |
 | S3 | A project uses the harness of its dependencies | `npx -y @harnesspm/cli init`, once. It installs harnesspm, and its report says what to commit and what waits for the person. |
 | S4 | A project changes one upstream rule | One `patch` for a few sections, or one `replace` or `exclude` entry. |
-| S5 | A project upgrades a dependency | Nothing after a full install. After `npm install <pkg>` or `pnpm add`, `npx -y @harnesspm/cli sync`. The pull request shows what changed. |
+| S5 | A project upgrades a dependency | Nothing after a full install. After `npm install <pkg>` or `pnpm add`, `npx -y @harnesspm/cli sync`. The pull request shows what changed, and `npx -y @harnesspm/cli diff` shows the text of each changed unit. |
 | S6 | Several repositories share a policy | A harness-only package, added as a dev dependency. |
 | S7 | A monorepo | Nothing. Each workspace gets the harness of its own dependencies. |
 | S8 | A library ships a tool for agents | A script in the harness. Projects that trust the package can run it. |
