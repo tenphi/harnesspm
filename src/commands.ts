@@ -18,7 +18,7 @@ import {
 import { checkHarness } from './check.ts';
 import { checkLocalFiles, excludeWritable, formatFinding, type Finding } from './doctor.ts';
 import { CONFIG_FILE, CONFIG_SCHEMA } from './config.ts';
-import { loadHarnessPackage, NS } from './manifest.ts';
+import { loadHarnessPackage, NS, shippedDocs } from './manifest.ts';
 import { emptyEntries, heldEntries, trustOf, type TrustState } from './exec-outputs.ts';
 import { childProjects, childRepos, hasParentOutputs, isParentFolder, parentToSync, removeGone, writeParent, writePointer } from './parent.ts';
 import { buildLock, LOCK_FILE, readLock, serializeLock, type Lock } from './lock.ts';
@@ -500,6 +500,18 @@ function implicitAdvice(names: string[]): string | undefined {
   return `${list} ${names.length === 1 ? 'ships' : 'ship'} skills without a harness, which harnesspm leaves out. To use them, add ${entry} to ${CONFIG_FILE}.`;
 }
 
+/** Docs that direct dependencies without a harness ship, in one line: llms.txt folders, docs/ and dist/docs/ (spec 3.8, rule 1). */
+function implicitDocsAdvice(res: Resolution | undefined): string | undefined {
+  const found = [...(res?.withoutHarness ?? [])].sort(([a], [b]) => a.localeCompare(b)).flatMap(([name, dir]) => {
+    const docs = shippedDocs(dir);
+    return docs ? [{ name, ...docs }] : [];
+  });
+  const first = found[0];
+  if (!first) return undefined;
+  const list = found.map(({ name, docs, pages }) => `${name} (${docs}/, ${pages} ${pages === 1 ? 'page' : 'pages'})`).join(', ');
+  return `${list} ${found.length === 1 ? 'ships' : 'ship'} docs without a harness. To use them, add "implicit": { "${first.name}": { "docs": "${first.docs}" } } to ${CONFIG_FILE}, one entry per package.`;
+}
+
 export function init(projectDir: string, out: Output): number {
   const pkgFile = path.join(projectDir, 'package.json');
   if (!isFile(pkgFile)) throw new HarnessError(`No package.json here, so there is no project to set up. \`${NPX_ANY}\` names the tasks for this folder.`);
@@ -585,6 +597,11 @@ export function init(projectDir: string, out: Output): number {
   if (advice !== undefined) {
     out.log('');
     out.log(`Skills from dependencies without a harness: ${advice} Ask the person first: each skill adds to the agent's context.`);
+  }
+  const docsAdvice = implicitDocsAdvice(team);
+  if (docsAdvice !== undefined) {
+    out.log('');
+    out.log(`Docs from dependencies without a harness: ${docsAdvice} Ask the person first: some docs folders hold other material, such as a linter's rule pages.`);
   }
   out.log('');
   for (const line of afterInit(filesToCommit(projectDir), waiting)) out.log(line);
@@ -836,7 +853,7 @@ function summary(projectDir: string, resolved: Resolved, plan: Plan | undefined,
   const res = resolved.team ?? resolved.full;
   const deps = res.packages.filter((p) => p.layer === 'dependencies');
   // An implicit harness says that its package has no harness (spec 3.8).
-  const describe = (pkg: ResolvedPackage): string => `${pkg.name} ${pkg.version}${pkg.implicit ? ' (no harness)' : ''}`;
+  const describe = (pkg: ResolvedPackage): string => `${pkg.name} ${pkg.version}${pkg.implicit ? ` (${pkg.via !== undefined ? `via ${pkg.via}, ` : ''}no harness)` : ''}`;
   const tops = deps.filter((p) => p.direct);
   const parts = tops.map((p) => {
     const below = deps.filter((d) => p.closure.has(d.name)).map(describe);
@@ -943,6 +960,8 @@ function report(cwd: string, out: Output): number {
   }
   const advice = implicitAdvice(resolved.team?.implicitCandidates ?? []);
   if (advice !== undefined) outputs.push({ level: 'info', text: advice });
+  const docsAdvice = implicitDocsAdvice(resolved.team);
+  if (docsAdvice !== undefined) outputs.push({ level: 'info', text: docsAdvice });
   if (outputs.length > 0) groups.push(['📝 Outputs', outputs]);
 
   for (const [title, findings] of groups) {
@@ -1034,7 +1053,7 @@ export function why(cwd: string, id: string, out: Output): number {
     const entry = pkg.entry ? `, entry for ${elsewhere ? elsewhere.remotes.join(', ') : 'this repository'}` : '';
     row('owner', `added ${pkg.added!.source.spec} (${pkg.scope} scope${entry})`);
   }
-  else if (pkg.implicit) row('owner', `dependency ${pkg.name} ${pkg.version}, no harness, listed in implicit`);
+  else if (pkg.implicit) row('owner', `dependency ${pkg.name} ${pkg.version}${pkg.via !== undefined ? ` (via ${pkg.via})` : ''}, no harness, listed in implicit`);
   else row('owner', `dependency ${pkg.name} ${pkg.version}${pkg.via !== undefined ? ` (via ${pkg.via})` : ''}`);
   if (rules.length > 0) {
     for (const rule of rules) {
@@ -1066,6 +1085,7 @@ export function why(cwd: string, id: string, out: Output): number {
     row('original', rel(path.join(skill.original, 'SKILL.md')));
   }
   if (skill?.replacementConflict) row('replacement', skill.replacementConflict);
+  if (skill?.renamedFrom !== undefined) row('linked as', `${skill.name}: a skill closer to the project is named "${skill.renamedFrom}"`);
   if (pkg.layer === 'added') {
     const rules = ['AGENTS.md', 'CONTRIBUTING.md'].map((f) => path.join(pkg.added!.source.dir, f)).filter((f) => fs.existsSync(f));
     if (rules.length > 0) row('rules', rules.join(', '));
@@ -1284,7 +1304,7 @@ export function projectHelp(cwd: string, out: Output): number | undefined {
       const name =
         pkg.layer === 'added'
           ? `${pkg.plugin} (added ${pkg.added?.source.spec ?? pkg.plugin}${pkg.scope !== undefined ? `, ${pkg.scope} scope` : ''})`
-          : `${pkg.name}${pkg.via !== undefined ? ` (via ${pkg.via})` : pkg.layer === 'project' ? ' (this project)' : pkg.implicit ? ' (no harness)' : ''}`;
+          : `${pkg.name}${pkg.implicit ? ` (${pkg.via !== undefined ? `via ${pkg.via}, ` : ''}no harness)` : pkg.via !== undefined ? ` (via ${pkg.via})` : pkg.layer === 'project' ? ' (this project)' : ''}`;
       return `- ${name}${covers !== '' ? ` — ${covers}` : ''}. ${parts.length > 0 ? `${parts.join(', ')}: ` : ''}\`${command} help ${helpTarget(pkg)}\``;
     });
   out.log(lines.length > 0 ? lines.join('\n') : 'No harness units yet.');
