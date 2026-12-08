@@ -19,6 +19,14 @@
 | Deny and ask permissions | No | They only restrict. |
 | The telemetry handler | **Yes** | It runs a command on every machine of the team. Recorded in the lock by a person's sync ([14.5](14-telemetry.md#145-trust)). |
 
+**Implicit harnesses.** The skills and docs of a package without a harness are text, so they need no trust either. They need the project's consent instead: an entry in `implicit` in `harnesspm.json` ([3.8](03-resolution.md#38-implicit-harnesses)). Three reasons:
+
+1. A harness package's author chose harnesspm, and `harnesspm check` validated its skills before it was published. A root `skills/` folder was written for other tools, and both use it only after the project agrees: pnpm links nothing before `pnpm approve`, and TanStack Intent reads an allowlist in `package.json` ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/implicit-harnesses.md#how-other-tools-use-these-files)). Using such skills without consent would bring them to the agent in a project that declined them in pnpm.
+2. Every skill an agent lists adds to its context on every turn ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#skills-sub-agents-mcp-memory)), and one package can ship 16.
+3. `harnesspm.json` is a trust input of the reviewed state ([6.2](#62-trusting-a-package), rule 4), so a new entry shows in a pull request, like a new dependency.
+
+Consent is not trust. An implicit harness never has scripts, hooks or MCP servers, and its skills lose the keys that widen what the agent may do, as an untrusted package's skills do, unless the project also trusts the package. An agent may add an `implicit` entry when the person asks for the package's skills or docs, as it may add an `exclude`. Only `trust` waits for a person.
+
 ## 6.2 Trusting a package
 
 ```json
@@ -61,7 +69,7 @@ Rules:
 
 `harnesspm.lock.json` is committed. It covers the dependency and project layers and records:
 
-- every harness package: name, version, plugin name, tarball URL and integrity, so `harnesspm fetch` can download it without an install; for a `"pin"` package, also the approved version. The URL and integrity come from `package-lock.json`, `pnpm-lock.yaml` or Yarn 1's `yarn.lock`. pnpm records a URL only for a package outside the registry;
+- every harness package: name, version, plugin name, tarball URL and integrity, so `harnesspm fetch` can download it without an install; for a `"pin"` package, also the approved version; for an [implicit harness](03-resolution.md#38-implicit-harnesses), `"implicit": true`. The URL and integrity come from `package-lock.json`, `pnpm-lock.yaml` or Yarn 1's `yarn.lock`. pnpm records a URL only for a package outside the registry;
 - the project's own harness, and each workspace's: name, plugin name and `"project": true`, without a version. The project layer is always trusted and its unit hashes show every change, so a release that raises the project's version leaves the lock as it is. A lock with that version, as harnesspm 0.3 wrote it, still counts as up to date, and the next `sync` drops it;
 - every unit: ID, kind, content hash. A docs unit's content is its `llms.txt` and its `.md` and `.mdx` pages that git does not ignore ([2.7](02-package-format.md#27-docs)), so a change to another file in its folder, such as source code next to the pages, leaves the lock as it is;
 - every patch: a hash of each section it replaces or removes, so an upgrade that changes one is reported. A rule or patched section with different text across workspaces has a hash that covers each workspace's version;

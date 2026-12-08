@@ -53,6 +53,8 @@ A `run` event's `outcome` says what its `exit` means for that tool:
 
 A run without an exit code and not refused has no `outcome`. A script without `answers` reports every non-zero exit as `failed`.
 
+An event about a unit or a package of an [implicit harness](03-resolution.md#38-implicit-harnesses) (`why`, `help`, `read` and `skill`) also carries `implicit: true`, so a handler can tell the material of packages without a harness from harness units.
+
 Every event has these fields:
 
 | Field | Meaning |

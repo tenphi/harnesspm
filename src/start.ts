@@ -27,14 +27,20 @@ const OWN: Task = { what: 'Start a harness of your own, in an empty folder', com
 export const PERSON_DECIDES = 'A person decides what runs: they add a harness and trust a package. An agent asks first.';
 export const EVERY_COMMAND = `Every command: \`${NPX_ANY} --help\``;
 
-/** The dependencies of a package folder that ship a harness, harnesspm's own left out. */
+/**
+ * The dependencies of a package folder that ship a harness, harnesspm's own left out, and the direct ones that ship
+ * skills without a harness, which `implicit` can use (spec 3.8).
+ */
 function shipping(dir: string): string {
   try {
-    const packages = resolve(dir, { team: true }).packages.filter((p) => p.layer === 'dependencies' && !PACKAGE_NAMES.includes(p.name));
+    const res = resolve(dir, { team: true });
+    const packages = res.packages.filter((p) => p.layer === 'dependencies' && !PACKAGE_NAMES.includes(p.name));
     // The ones the project lists first, then those they pass on.
     const names = [...packages.filter((p) => p.direct), ...packages.filter((p) => !p.direct)].map((p) => p.name);
-    if (names.length === 0) return isDir(path.join(dir, 'node_modules')) ? 'No installed dependency ships a harness yet.' : 'Its dependencies are not installed yet.';
-    return `${names.length === 1 ? '1 dependency ships' : `${names.length} dependencies ship`} a harness: ${names.join(', ')}.`;
+    const implicit = res.implicitCandidates;
+    const skills = implicit.length > 0 ? ` ${implicit.length === 1 ? '1 direct dependency ships' : `${implicit.length} direct dependencies ship`} skills without a harness: ${implicit.join(', ')}.` : '';
+    if (names.length === 0) return `${isDir(path.join(dir, 'node_modules')) ? 'No installed dependency ships a harness yet.' : 'Its dependencies are not installed yet.'}${skills}`;
+    return `${names.length === 1 ? '1 dependency ships' : `${names.length} dependencies ship`} a harness: ${names.join(', ')}.${skills}`;
   } catch (error) {
     if (error instanceof HarnessError) return '';
     throw error;

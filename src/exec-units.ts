@@ -87,6 +87,8 @@ function commandLists(value: unknown, field: string, problems: string[]): string
 
 /** Finds the executable units and sub-agents of a package. Problems are what `harnesspm check` reports. */
 export function discoverExecUnits(pkg: HarnessPackage, problems: string[]): ExecUnits {
+  // An implicit harness never runs anything: a package root's own mcp.json or hooks are not read (spec 3.8, rule 3).
+  if (pkg.implicit) return { scripts: [], hooks: [], mcp: [], agents: [] };
   const scripts: ScriptUnit[] = Object.entries(pkg.ext.scripts).map(([name, def]) => ({
     kind: 'scripts',
     id: `${pkg.plugin}:scripts/${name}`,
