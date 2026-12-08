@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.22.0
+
+### Minor Changes
+
+- [#116](https://github.com/tenphi/harnesspm/pull/116) [`40d504d`](https://github.com/tenphi/harnesspm/commit/40d504d338ce898f7ba6b9d2f348774089af7e9a) Thanks [@tenphi](https://github.com/tenphi)! - Add `harnesspm diff [<ref>]`: what changed in the harness since a reviewed commit, with the text diff of each unit that a package upgrade changed.
+
+- [#116](https://github.com/tenphi/harnesspm/pull/116) [`40d504d`](https://github.com/tenphi/harnesspm/commit/40d504d338ce898f7ba6b9d2f348774089af7e9a) Thanks [@tenphi](https://github.com/tenphi)! - A hook run that grants the repository's entries outside the reviewed state now says so: `sync` prints them, the `sync` telemetry event carries `granted`, and `status` lists them until the change is reviewed.
+
+### Patch Changes
+
+- [#118](https://github.com/tenphi/harnesspm/pull/118) [`4bc4775`](https://github.com/tenphi/harnesspm/commit/4bc4775a06abfbd511d7b3cb10b3eaa76f1f21bc) Thanks [@tenphi](https://github.com/tenphi)! - `diff` checks an old version against the package manager's lockfile at that commit when the old `harnesspm.lock.json` has no integrity, and warns when it cannot check the download.
+
 ## 0.21.0
 
 ### Minor Changes
