@@ -30,7 +30,7 @@ The npm package is `@harnesspm/cli`. The command it installs is `harnesspm`. `np
 | `harnesspm run [--agent <agent> [--paths <patterns>]] <plugin>:<script> [-- args]` | Runs a script of a trusted package, at the version in the lock, in the current folder. Without an install, it runs the script from the fetched packages, and says what is missing when there are none. |
 | `harnesspm fetch` | Downloads only the harness packages in the lock and checks their integrity. Runs no package code. For jobs that do not install dependencies. |
 | `harnesspm help` | Inside a project, or with `-C`, the project's packages, one line each, across its workspaces. Fetches first when the project has neither an install nor fetched packages. Elsewhere, every command, as `--help` prints. |
-| `harnesspm help <package \| rule ID \| tool>` | A package by its npm or plugin name: its rules in full with the project's patches, docs index, tools with their usage, run command and whether they run without a prompt, MCP servers, skills and hooks. A rule ID: that rule. A tool, `<plugin>:<script>`: its description, `usage` and run command, without running it. Works without an install, and sends a `help` event when telemetry is on. |
+| `harnesspm help <package \| rule ID \| tool>` | A package by its npm or plugin name: its rules in full with the project's patches, docs index, tools with their usage, run command and whether they run without a prompt, MCP servers, skills and hooks. A rule ID: that rule. A tool, `<plugin>:<script>`: its description and its run command with the `usage` in it, without running it. Works without an install, and sends a `help` event when telemetry is on. |
 
 ### `-C <dir>`
 
@@ -44,7 +44,7 @@ Package managers run `postinstall` and `prepare` on a full install, but not on `
 
 | Command | What it does |
 | --- | --- |
-| `harnesspm check [<folder>]` | Validates a harness and its project entries, and warns about files that look like secrets. Run it at `prepack`. |
+| `harnesspm check [<folder>]` | Validates a harness and its project entries, and warns about files that look like secrets and tools without a `usage`. Run it at `prepack`. |
 | `harnesspm new <kind> <name>` | Writes a unit from a template. `<kind>` is `rule`, `skill`, `agent`, `script`, `hook` or `mcp`. Creates `harness/plugin.json` when the project has none. |
 | `harnesspm new patch <rule ID>` | Writes a patch with a copy of the rule's sections and registers it: in `harness/plugin.json` when the rule reaches the project through its own harness's `extends`, otherwise in `harnesspm.json`. |
 

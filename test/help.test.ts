@@ -45,7 +45,9 @@ test('the block summarizes an always-on rule by its sections; help <package> pri
   const tool = run(dir, 'help', 'kit:tokens');
   assert.equal(tool.status, 0, tool.stderr);
   // The package asks that agents run the tool without a prompt (spec 5.4), so help says so where the person decides on trust.
-  assert.match(tool.stdout, /Usage: <part of a name> \[--json\]\nAllow: runs without a prompt in a project that trusts its package\.\nRun: {3}npx -y @harnesspm\/cli run kit:tokens \[args\]\n\n⚠️ {2}Not trusted/);
+  // A one-line usage is part of the run command, so the card prints it once.
+  assert.match(tool.stdout, /\n\nAllow: runs without a prompt in a project that trusts its package\.\nRun: {3}npx -y @harnesspm\/cli run kit:tokens <part of a name> \[--json\]\n\n⚠️ {2}Not trusted/);
+  assert.doesNotMatch(tool.stdout, /Usage:/);
   const hookScript = run(dir, 'help', 'kit:fmt').stdout;
   assert.match(hookScript, /No description: hooks and MCP servers use it, agents do not run it themselves\./);
   assert.doesNotMatch(hookScript, /Allow:/, 'a script without "allow" asks for the usual prompt');
@@ -91,6 +93,43 @@ test('a script declares its usage; check rejects one that is not a string; new s
   assert.equal(run(dir, 'check').status, 0);
 });
 
+test('check warns about a tool without a usage; "" declares none; help puts a one-line usage in the run command', () => {
+  const dir = project({}, { name: '@acme/widgets', files: ['harness'] }, false);
+  const manifest = (scripts: Record<string, unknown>): string => JSON.stringify({ $schema: PLUGIN_SCHEMA, name: 'widgets', extensions: { 'dev.harnesspm': { scripts } } });
+  writeFiles(dir, { 'harness/dev.harnesspm/scripts/a.mjs': '\n' });
+  // A tool without a usage warns and still passes; a script for hooks only has no description and needs none.
+  writeFiles(dir, { 'harness/plugin.json': manifest({ probe: { file: './dev.harnesspm/scripts/a.mjs', description: 'Probe' }, fmt: { file: './dev.harnesspm/scripts/a.mjs' } }) });
+  let check = run(dir, 'check');
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  assert.match(check.stderr, /script "probe" has no "usage", so `help widgets:probe` cannot say which arguments it takes\. Add them next to "description", such as "<file> \[--json\]", or "" when it takes none\./);
+  assert.doesNotMatch(check.stderr, /"fmt"/);
+  writeFiles(dir, { 'harness/plugin.json': manifest({ probe: { file: './dev.harnesspm/scripts/a.mjs', description: 'Probe', usage: '' } }) });
+  check = run(dir, 'check');
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  assert.doesNotMatch(check.stderr, /usage/);
+
+  // A consumer's help: no arguments, one line, several lines.
+  const app = project({ '@acme/kit': '1' });
+  installPackage(app, '@acme/kit', {
+    plugin: 'kit',
+    ext: {
+      scripts: {
+        ping: { file: './dev.harnesspm/scripts/a.mjs', description: 'Ping', usage: '' },
+        probe: { file: './dev.harnesspm/scripts/a.mjs', description: 'Probe', usage: '--story <id>\n--all' },
+      },
+    },
+    harness: { 'dev.harnesspm/scripts/a.mjs': '\n' },
+  });
+  assert.equal(run(app, 'sync').status, 0);
+  const ping = run(app, 'help', 'kit:ping').stdout;
+  assert.match(ping, /\nRun: {3}npx -y @harnesspm\/cli run kit:ping\n/);
+  assert.doesNotMatch(ping, /Usage:/);
+  assert.match(run(app, 'help', 'kit:probe').stdout, /\nUsage: --story <id>\n {7}--all\nRun: {3}npx -y @harnesspm\/cli run kit:probe \[args\]\n/);
+  const pkg = run(app, 'help', '@acme/kit').stdout;
+  assert.match(pkg, /\n- `npx -y @harnesspm\/cli run kit:ping` — Ping \(kit:scripts\/ping\)\n/);
+  assert.match(pkg, /\n- `npx -y @harnesspm\/cli run kit:probe \[args\]` — Probe \(kit:scripts\/probe\)\n {2}--story <id>\n {2}--all/);
+});
+
 test('a script declares its answers; check rejects bad ones; help <tool> prints them, the tool line stays short', () => {
   const dir = project({}, { name: '@acme/widgets', files: ['harness'] }, false);
   const manifest = (answers: unknown): string =>
@@ -117,7 +156,7 @@ test('a script declares its answers; check rejects bad ones; help <tool> prints 
   writeFiles(app, { 'harnesspm.json': JSON.stringify({ trust: { '@acme/kit': true } }) });
   assert.equal(run(app, 'sync').status, 0);
   const tool = run(app, 'help', 'kit:lint').stdout;
-  assert.match(tool, /\nUsage: \[files…\]\nExit: {2}0 is ok\. 1 is an answer, such as "found problems", not a broken tool\. Any other code is a failure\.\nRun: {3}npx -y @harnesspm\/cli run kit:lint \[args\]\n$/);
+  assert.match(tool, /\nExit: {2}0 is ok\. 1 is an answer, such as "found problems", not a broken tool\. Any other code is a failure\.\nRun: {3}npx -y @harnesspm\/cli run kit:lint \[files…\]\n$/);
   assert.match(run(app, 'help', '@acme/kit').stdout, /\n- `npx -y @harnesspm\/cli run kit:lint \[files…\]` — Lint styles \(kit:scripts\/lint\)\n?$/);
   assert.match(read(app, 'AGENTS.md'), /^- Tool: `kit:lint` — Lint styles \(kit:scripts\/lint\)$/m);
   assert.doesNotMatch(read(app, 'AGENTS.md'), /answer/i);

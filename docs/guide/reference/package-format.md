@@ -77,7 +77,7 @@ harness/
 | `replace` | object | Rule or skill ID → a rule file, or a skill folder with its `SKILL.md`, that takes the unit's place. |
 | `patch` | object | Rule ID → a patch that changes some of its sections. |
 | `docs` | string | The docs folder, relative to `harness/`, inside the package. |
-| `scripts` | object | Script name → `{ file, description?, usage?, allow? }`. `usage` is the arguments and options, which `harnesspm help <plugin>:<script>` prints. |
+| `scripts` | object | Script name → `{ file, description?, usage?, answers?, allow? }`. `usage` is the arguments and options, which `harnesspm help <plugin>:<script>` prints in the run command; `""` when it takes none. `check` warns about a tool without one. `answers` lists exit codes that are results, not failures, such as `[1]` for "found problems". |
 | `projects` | object | Git remote → a folder with units for that repository. Read only in added harnesses. |
 
 `harnesspm check` fails on an unknown field, so typos do not ship.
