@@ -163,6 +163,7 @@ A script is registered in `plugin.json`:
   "probe": {
     "file": "./dev.harnesspm/scripts/probe.mjs",
     "description": "Capture a story's DOM and computed CSS",
+    "usage": "--story <id> [--json]",
     "allow": true
   }
 }
@@ -170,6 +171,7 @@ A script is registered in `plugin.json`:
 
 - Agents run it as `npx -y @harnesspm/cli run my-lib:probe -- <args>`, with `-C <dir>` from outside the project. The runner always runs the installed version. In a project without an install, it runs the script from the fetched package, which has none of your dependencies: a script that imports only Node.js's own modules works there too.
 - `description` shows the script to agents. Without it, only your hooks and MCP servers use it.
+- `usage` says which arguments and options it takes, such as the first line of its `--help`, or `""` for none. `npx -y @harnesspm/cli help my-lib:probe` prints it without running the script, and `check` warns about a tool without one.
 - `allow: true` asks that agents may run it without a prompt. It takes effect only in projects that trust your package.
 
 Nothing executable runs until a project trusts your package. See [Trust and safety](./trust.md) and [Executables](https://github.com/tenphi/harnesspm/blob/main/docs/spec/05-executables.md).

@@ -136,7 +136,8 @@ export function parseExtension(manifest: Record<string, unknown>, problems: stri
         scripts[name] = {
           file: def['file'],
           ...(typeof def['description'] === 'string' ? { description: def['description'] } : {}),
-          ...(typeof def['usage'] === 'string' && def['usage'].trim() !== '' ? { usage: def['usage'].trim() } : {}),
+          // An empty `usage` is declared too: the script takes no arguments (spec 5.1).
+          ...(typeof def['usage'] === 'string' ? { usage: def['usage'].trim() } : {}),
           ...(answers !== undefined && answers.length > 0 ? { answers } : {}),
           ...(def['allow'] === true ? { allow: true } : {}),
         };

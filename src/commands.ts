@@ -1303,9 +1303,15 @@ function trustNote(view: HelpView, pkg: ResolvedPackage): string {
   return `${reason.charAt(0).toUpperCase()}${reason.slice(1)}, so they stay off in this project and \`run\` refuses them. ${action}`;
 }
 
+/** What follows a tool's name in its run command: a one-line `usage`, nothing for `""`, else `[args]` (spec 5.1). */
+function runArgs(usage: string | undefined): string {
+  if (usage === undefined || usage.includes('\n')) return ' [args]';
+  return usage === '' ? '' : ` ${usage}`;
+}
+
 function toolLines(view: HelpView, script: FinalScript): string[] {
   const ref = `${script.pkg.plugin}:${script.name}`;
-  const lines = [`- \`${view.command} run ${ref}${script.usage !== undefined && !script.usage.includes('\n') ? ` ${script.usage}` : ' [args]'}\`${script.description !== undefined ? ` — ${script.description}` : ''}${script.allow ? ' · no prompt' : ''} (${script.id})`];
+  const lines = [`- \`${view.command} run ${ref}${runArgs(script.usage)}\`${script.description !== undefined ? ` — ${script.description}` : ''}${script.allow ? ' · no prompt' : ''} (${script.id})`];
   if (script.usage !== undefined && script.usage.includes('\n')) lines.push(...script.usage.split('\n').map((l) => `  ${l}`));
   return lines;
 }
@@ -1358,11 +1364,12 @@ function scriptHelp(view: HelpView, script: FinalScript): string {
   if (script.description !== undefined) lines.push('', script.description);
   else lines.push('', 'No description: hooks and MCP servers use it, agents do not run it themselves.');
   lines.push('');
-  if (script.usage !== undefined) lines.push(`Usage: ${script.usage.split('\n').join('\n       ')}`);
-  else lines.push(`Usage: none declared. Its package can add "usage" next to "description" in its manifest. harnesspm does not run the script to ask.`);
+  // A one-line usage is part of the run command below; a longer one prints here, and the command ends in `[args]`.
+  if (script.usage === undefined) lines.push(`Usage: none declared. Its package can add "usage" next to "description" in its manifest. harnesspm does not run the script to ask.`);
+  else if (script.usage.includes('\n')) lines.push(`Usage: ${script.usage.split('\n').join('\n       ')}`);
   if (script.answers !== undefined) lines.push(`Exit:  0 is ok. ${script.answers.join(', ')} ${script.answers.length > 1 ? 'are answers' : 'is an answer'}, such as "found problems", not a broken tool. Any other code is a failure.`);
   if (script.allow) lines.push('Allow: runs without a prompt in a project that trusts its package.');
-  lines.push(`Run:   ${view.command} run ${ref} [args]`);
+  lines.push(`Run:   ${view.command} run ${ref}${runArgs(script.usage)}`);
   if (!view.trusted(script.pkg)) lines.push('', `⚠️  ${trustNote(view, script.pkg)}`);
   return lines.join('\n');
 }

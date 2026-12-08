@@ -169,6 +169,10 @@ export function checkHarness(target: string): CheckResult {
   for (const [name, def] of Object.entries(pkg.ext.scripts)) {
     if (!def.file.startsWith('./')) errors.push(`script ${name}: "file" must start with "./"`);
     checkPath(`script ${name}`, def.file, 'file');
+    // A tool is a script with a description (spec 5.1). `help <tool>` never runs it, so only `usage` tells its arguments.
+    if (def.description !== undefined && def.usage === undefined) {
+      warnings.push(`script "${name}" has no "usage", so \`help ${pkg.plugin}:${name}\` cannot say which arguments it takes. Add them next to "description", such as "<file> [--json]", or "" when it takes none.`);
+    }
   }
   for (const [remote, dir] of Object.entries(pkg.ext.projects)) checkPath(`project entry ${remote}`, dir, 'dir');
 
