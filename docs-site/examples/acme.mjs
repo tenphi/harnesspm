@@ -12,17 +12,27 @@
  *   node <this repository>/src/cli.ts init
  *
  * The app does not list harnesspm, so `init` installs it, as in a real project. The packages are made up, so `npm` is a
- * stand-in: `npm i -D @harnesspm/cli@…` writes harnesspm as an install does, from this repository's files, and any
- * other command fails. test/examples.test.ts runs these commands and compares the output with the site's.
+ * stand-in: `npm i -D @harnesspm/cli@…` writes harnesspm as an install does, from this repository's files, and
+ * `npm pack <name>@<version>` downloads a version of a made-up package from the folder's `registry/`. Any other command
+ * fails. test/examples.test.ts runs these commands and compares the output with the site's.
  *
  * Run the commands in your own terminal: when an agent's model runs them,
  * new hooks and allow rules stay pending, and the output says so.
  *
- * `--upgrade` writes `@acme/ui` 4.3.0 with a changed `tokens` script, for the
- * upgrade example: run it on the same folder after the first `sync`.
+ * `--upgrade` is the upgrade example. It commits the app on `main`, pushes it to a stand-in `origin`, starts the branch
+ * `upgrade-acme-ui`, as a pull request would, and installs `@acme/ui` 4.3.0 with a changed `tokens` script. The
+ * example trusts `@acme/ui` first, as the setup guide does:
+ *
+ *   # after `init`, in the app: add "trust": { "@acme/ui": true } to harnesspm.json
+ *   node <this repository>/src/cli.ts sync
+ *   node <this repository>/docs-site/examples/acme.mjs <the same folder> --upgrade
+ *   node <this repository>/src/cli.ts sync
+ *   node <this repository>/src/cli.ts diff
  */
 import { spawnSync } from 'node:child_process';
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,13 +58,40 @@ function write(base, files) {
   }
 }
 
-/** An installed package: package.json, harness/plugin.json and its other files. */
+function git(...args) {
+  const done = spawnSync('git', ['-c', 'user.name=Acme', '-c', 'user.email=dev@acme.example', '-c', 'commit.gpgsign=false', ...args], { cwd: app, encoding: 'utf8' });
+  if (done.status !== 0) throw new Error(`git ${args.join(' ')}: ${done.stderr}`);
+}
+
+/** The app's package-lock.json, as an install writes it: each package's version and the integrity of its tarball. */
+const lockFile = path.join(app, 'package-lock.json');
+const readLockFile = () => (fs.existsSync(lockFile) ? JSON.parse(fs.readFileSync(lockFile, 'utf8')) : { name: 'app', version: '1.0.0', lockfileVersion: 3, requires: true, packages: {} });
+
+/**
+ * An installed package: package.json, harness/plugin.json and its other files. Its tarball goes into `registry/`, where
+ * the stand-in npm downloads it from, and package-lock.json records its integrity.
+ */
 function install(name, version, plugin, extension, files) {
-  write(path.join(app, 'node_modules', name), {
+  const dir = path.join(app, 'node_modules', name);
+  fs.rmSync(dir, { recursive: true, force: true });
+  write(dir, {
     'package.json': json({ name, version, repository: `https://github.com/acme/${name.split('/')[1]}` }),
     'harness/plugin.json': json({ $schema: SCHEMA, name: plugin, extensions: { 'dev.harnesspm': extension } }),
     ...files,
   });
+  const tarball = path.join(root, 'registry', name, '-', `${name.split('/')[1]}-${version}.tgz`);
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'acme-pack-'));
+  try {
+    fs.cpSync(dir, path.join(staging, 'package'), { recursive: true });
+    fs.mkdirSync(path.dirname(tarball), { recursive: true });
+    const tar = spawnSync('tar', ['-czf', tarball, '-C', staging, 'package'], { encoding: 'utf8' });
+    if (tar.status !== 0) throw new Error(`tar: ${tar.stderr}`);
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+  const lock = readLockFile();
+  lock.packages[`node_modules/${name}`] = { version, integrity: `sha512-${crypto.createHash('sha512').update(fs.readFileSync(tarball)).digest('base64')}` };
+  fs.writeFileSync(lockFile, json(lock));
 }
 
 const skill = (name, description, body) => `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
@@ -175,7 +212,8 @@ function installPackages() {
 
 /**
  * The stand-in npm: `npm i -D @harnesspm/cli@<range>` puts harnesspm into the app as an install does, with the files the
- * npm package ships. `process.getBuiltinModule` works in CommonJS and in ES modules alike.
+ * npm package ships, and `npm pack <name>@<version> … --pack-destination <folder>` copies a tarball from `registry/`.
+ * `process.getBuiltinModule` works in CommonJS and in ES modules alike.
  */
 function standInNpm() {
   const own = JSON.parse(fs.readFileSync(path.join(repository, 'package.json'), 'utf8'));
@@ -183,8 +221,21 @@ function standInNpm() {
 const fs = process.getBuiltinModule('node:fs');
 const path = process.getBuiltinModule('node:path');
 const [command, flag, spec = ''] = process.argv.slice(2);
+if (command === 'pack') {
+  const [, name, version] = /^(@[^/]+\\/[^@]+)@(.+)$/.exec(flag) ?? [];
+  const to = process.argv[process.argv.indexOf('--pack-destination') + 1];
+  const file = name === undefined ? '' : path.join(${JSON.stringify(root)}, 'registry', name, '-', \`\${name.split('/')[1]}-\${version}.tgz\`);
+  if (!fs.existsSync(file) || to === undefined) {
+    console.error(\`npm error 404 \${flag} is not in the example's registry.\`);
+    process.exit(1);
+  }
+  const packed = \`\${name.slice(1).replace('/', '-')}-\${version}.tgz\`;
+  fs.copyFileSync(file, path.join(to, packed));
+  console.log(packed);
+  process.exit(0);
+}
 if (!['i', 'install'].includes(command) || flag !== '-D' || !spec.startsWith('${own.name}@')) {
-  console.error('This npm is a stand-in for the example app. It only runs \`npm i -D ${own.name}@<range>\`.');
+  console.error('This npm is a stand-in for the example app. It only runs \`npm i -D ${own.name}@<range>\` and \`npm pack <name>@<version>\`.');
   process.exit(1);
 }
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
@@ -198,12 +249,25 @@ for (const entry of ['harness', 'docs/spec', 'schema']) fs.cpSync(path.join(${JS
 }
 
 if (upgrade) {
-  // The new version changes the script, so the lock shows a new hash.
+  if (!fs.existsSync(path.join(app, 'harnesspm.lock.json'))) {
+    console.error(`${app} has no harnesspm.lock.json. Run \`init\` there first.`);
+    process.exit(1);
+  }
+  // The app as it is on the default branch, which `diff` compares with.
+  git('add', '-A');
+  git('commit', '-q', '-m', 'App on @acme/ui 4.2.0');
+  spawnSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(root, 'origin.git')]);
+  git('remote', 'add', 'origin', path.join(root, 'origin.git'));
+  git('push', '-q', 'origin', 'main');
+  git('remote', 'set-head', 'origin', 'main');
+  git('switch', '-q', '-c', 'upgrade-acme-ui');
+  // The new version changes the script, so the lock shows a new hash. Its description stays, so the block does not change.
   install('@acme/ui', '4.3.0', 'acme-ui', ui.extension, {
     ...ui.files,
-    'harness/dev.harnesspm/scripts/tokens.mjs': ui.files['harness/dev.harnesspm/scripts/tokens.mjs'].replace("?? ''", "?? '#'"),
+    'harness/dev.harnesspm/scripts/tokens.mjs':
+      ui.files['harness/dev.harnesspm/scripts/tokens.mjs'] + 'if (!Object.keys(tokens).some((name) => name.includes(part))) console.log(`No token has "${part}" in its name.`);\n',
   });
-  console.log(`Wrote @acme/ui 4.3.0 into ${app}. Run \`sync\` there.`);
+  console.log(`Installed @acme/ui 4.3.0 in ${app}, on the branch upgrade-acme-ui. Run \`sync\` there, then \`diff\`.`);
 } else {
   if (fs.existsSync(root) && fs.readdirSync(root).length > 0) {
     console.error(`${root} is not empty. Name a new folder.`);
@@ -212,13 +276,12 @@ if (upgrade) {
   write(app, {
     'package.json': json({ name: 'app', version: '1.0.0', private: true, dependencies: { '@acme/ui': '^4.2.0' } }),
     '.gitignore': 'node_modules\n',
-    // An install writes a lockfile, and `init` names it with the files to commit.
-    'package-lock.json': json({ name: 'app', version: '1.0.0', lockfileVersion: 3, requires: true, packages: {} }),
   });
+  // An install writes a lockfile, and `init` names it with the files to commit.
   installPackages();
   write(root, { 'bin/npm': standInNpm() });
   fs.chmodSync(path.join(root, 'bin/npm'), 0o755);
   fs.mkdirSync(path.join(root, 'home'), { recursive: true });
-  spawnSync('git', ['init', '-q'], { cwd: app });
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: app });
   console.log(`Wrote the example app into ${app}.`);
 }

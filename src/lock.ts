@@ -120,9 +120,13 @@ function fromYarnLock(text: string, name: string, version: string): Origin | und
 
 /**
  * Looks up a package's tarball URL and integrity in the project's package-manager lockfiles: package-lock.json,
- * pnpm-lock.yaml or Yarn 1's yarn.lock (spec 6.3). Each file is read once, when it is first needed.
+ * pnpm-lock.yaml or Yarn 1's yarn.lock (spec 6.3). Each file is read once, when it is first needed. `readFile` reads
+ * them from elsewhere, such as an earlier commit; it gets the path relative to the project.
  */
-export function packageManagerLock(projectDir: string): (name: string, version: string) => Origin {
+export function packageManagerLock(
+  projectDir: string,
+  readFile: (rel: string) => string | undefined = (rel) => readTextIfExists(path.join(projectDir, rel)),
+): (name: string, version: string) => Origin {
   const readers: [string, typeof fromPackageLock][] = [
     ['package-lock.json', fromPackageLock],
     ['pnpm-lock.yaml', fromPnpmLock],
@@ -131,7 +135,7 @@ export function packageManagerLock(projectDir: string): (name: string, version: 
   const texts = new Map<string, string | undefined>();
   return (name, version) => {
     for (const [file, read] of readers) {
-      if (!texts.has(file)) texts.set(file, readTextIfExists(path.join(projectDir, file)));
+      if (!texts.has(file)) texts.set(file, readFile(file));
       const text = texts.get(file);
       if (text === undefined) continue;
       try {
