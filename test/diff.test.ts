@@ -100,4 +100,23 @@ test('S5: diff lists what changed since the merge base and shows the text of eac
   assert.match(wrong.stderr, /no-such-branch is not a commit here/);
   assert.ok(!fs.readdirSync(dir).some((name) => name.startsWith('harnesspm-diff')), 'diff leaves no files behind');
   assert.equal(read(dir, 'harnesspm.json'), JSON.stringify({ trust: { '@acme/styles': true } }));
+
+  // A lock without integrity, as harnesspm 0.3 wrote with pnpm: the old version is checked against the package manager's
+  // lockfile at that commit, not the one here, which lists only the new version.
+  const old = path.join(work, 'old');
+  git(dir, 'worktree', 'add', '-q', '--detach', old, reviewed);
+  const lock = JSON.parse(read(old, 'harnesspm.lock.json')) as { packages: Record<string, { integrity?: string }> };
+  delete lock.packages['@acme/styles']!.integrity;
+  const packageLock = JSON.parse(read(old, 'package-lock.json')) as { packages: Record<string, { integrity?: string }> };
+  packageLock.packages['node_modules/@acme/styles']!.integrity = `sha512-${Buffer.alloc(64).toString('base64')}`;
+  writeFiles(old, { 'harnesspm.lock.json': JSON.stringify(lock, null, 2), 'package-lock.json': JSON.stringify(packageLock, null, 2) });
+  git(old, 'commit', '-q', '-am', 'a lock without integrity, and a wrong one in package-lock.json');
+  const mismatch = run(dir, 'diff', git(old, 'rev-parse', 'HEAD'));
+  assert.match(mismatch.stderr, /@acme\/styles 1\.0\.0: @acme\/styles: the downloaded tarball does not match the integrity in the lock\. Its text is not shown\./);
+  delete packageLock.packages['node_modules/@acme/styles']!.integrity;
+  writeFiles(old, { 'package-lock.json': JSON.stringify(packageLock, null, 2) });
+  git(old, 'commit', '-q', '-am', 'no integrity anywhere');
+  const unchecked = run(dir, 'diff', git(old, 'rev-parse', 'HEAD'));
+  assert.match(unchecked.stderr, /@acme\/styles 1\.0\.0: no integrity in harnesspm\.lock\.json or the package manager's lockfile at [0-9a-f]{7}, so the download is not checked/);
+  assert.match(unchecked.stdout, /-Use tokens\.\n\+Use tokens and states\./, 'the text still shows');
 });

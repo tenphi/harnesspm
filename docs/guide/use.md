@@ -90,31 +90,56 @@ cd ~/work && npx -y @harnesspm/cli sync
 - Each repository's hooks then run in sessions that start in `~/work`, with `-C <repository>`, so edit checks and telemetry work there too.
 - A block in `~/work/AGENTS.md`, which `~/work/CLAUDE.md` imports, names each repository, its `AGENTS.md` and its `help` command, so the agent knows where the rules are.
 - Each repository's own sync, such as its install's, keeps its entries there current. Allow rules, MCP servers and skills stay in the repositories.
-- A job runner that starts in a work folder runs the same command in its checkout step, after the install. The outputs reach the session at its next start or resume; tools work at once through the block commands.
+- A job runner that starts in a work folder runs the same command in its checkout step, after the install. Its hooks usually reach a running session at its next tool call, and at the latest at its next start or resume; tools work at once through the block commands.
 - Keep the block near the top of `AGENTS.md`: agents often read only the first lines. `status` warns when the block starts past line 30.
 
 ## Upgrades
 
 A full install runs `harnesspm sync` for you. [Keep it current](./setup.md#4-keep-it-current) lists the installs that run no script, and what to run after them.
 
-The pull request shows the change. The lock records each package's version and every unit's hash. The block names no versions, so it changes only when a rule, a doc or a tool does. Here `@acme/ui` 4.3.0 changed only its `tokens` script:
+The pull request shows the change. The lock records each package's version and integrity, and every unit's hash. The block names no versions, so it changes only when a rule, a doc or a tool does. Here `@acme/ui` 4.3.0 changed only its `tokens` script:
 
 ```diff
      "@acme/ui": {
 -      "version": "4.2.0",
 +      "version": "4.3.0",
-       "plugin": "acme-ui"
+       "plugin": "acme-ui",
+-      "integrity": "sha512-…"
++      "integrity": "sha512-…"
+     },
  …
      "acme-ui:scripts/tokens": {
        "kind": "scripts",
 -      "hash": "54ba39c0298593bc"
-+      "hash": "45e6351947d862a9"
++      "hash": "b4f381cc92ff3643"
 ```
 
-The lock says which units changed, not how. To read the new text, run:
+The lock says which units changed, not how. To read the new text, run `diff` on the branch. This project trusts `@acme/ui`, as in [step 3 of the setup](./setup.md#3-turn-on-a-packages-tools):
 
-```bash
-npx -y @harnesspm/cli diff
+```text
+$ npx -y @harnesspm/cli diff
+harnesspm diff: merge base with origin/main (…) → this folder
+
+📦 Packages
+  ~ @acme/ui 4.2.0 → 4.3.0
+
+🧩 Units
+  ~ acme-ui:scripts/tokens (@acme/ui 4.2.0 → 4.3.0)
+
+🔐 Trust
+  @acme/ui is trusted, so the changed acme-ui:scripts/tokens runs without a person's approval
+
+📄 @acme/ui 4.2.0 → 4.3.0
+
+diff --git @acme/ui@4.2.0/harness/dev.harnesspm/scripts/tokens.mjs @acme/ui@4.3.0/harness/dev.harnesspm/scripts/tokens.mjs
+index 74ca3ba..3ae767e 100644
+--- @acme/ui@4.2.0/harness/dev.harnesspm/scripts/tokens.mjs
++++ @acme/ui@4.3.0/harness/dev.harnesspm/scripts/tokens.mjs
+@@ -3,3 +3,4 @@ const part = process.argv[2] ?? '';
+ for (const [name, [light, dark]] of Object.entries(tokens)) {
+   if (name.includes(part)) console.log(`${name}  light ${light}  dark ${dark}`);
+ }
++if (!Object.keys(tokens).some((name) => name.includes(part))) console.log(`No token has "${part}" in its name.`);
 ```
 
 It compares the lock where your branch meets the default branch with the lock in your folder. It lists the packages and units that changed, then the text diff of each changed rule, skill, docs page and tool, at its path in the package. It downloads the old version as `fetch` does, checks its integrity, and runs none of its code. For a trusted package, it names the changed tools that run without a person's approval. `diff main` or `diff <commit>` compares with another commit. Units of your project's own harness point at `git diff`, which already shows them.

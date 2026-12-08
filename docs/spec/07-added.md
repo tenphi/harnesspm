@@ -149,10 +149,11 @@ Where the clone lives decides which sync reaches it, and whether the hook keeps 
 | Inside another git repository, such as a folder that your own harness's repository ignores | `~/dev/my-harness/repos/app` | Only `-C <clone> sync` | ⚠️ Only in sessions that start in the clone. A session in the outer repository syncs that repository alone ([13.15](13-open-questions.md#1315-clones-inside-a-git-repository)). |
 | Two or more levels below the start folder | `~/work/acme/app`, from a session in `~/work` | Only `-C <clone> sync` | ⚠️ Only in sessions that start in the clone or in `~/work/acme` |
 | Right in the home folder | `~/app` | Only `-C <clone> sync` | ⚠️ Only in sessions that start in the clone. The home folder is never a parent folder ([4.10](04-outputs.md#410-sessions-that-start-in-a-parent-folder), rule 6). |
+| In a Claude Code session's scratchpad | `…/scratchpad/app` | Only `-C <clone> sync` | ❌ A scratchpad belongs to one session. Claude Code also loads no `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` from it, so even in that session the agent gets the clone's rules only by reading them, as step 3 says ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#outside-the-start-folder)). |
 
 - **A clone is a project of its own.** harnesspm looks for `harnesspm.json` from the folder up to the root of its git repository, and no further ([10.1](10-cli.md#101-projects)). So a sync in a clone inside another project applies the clone's own entry, never the outer project's harness.
 - **Outputs stay on disk.** A clone that no hook reaches keeps the outputs of its last sync. Rule text is copied into `CLAUDE.local.md` ([4.6](04-outputs.md#46-managed-blocks)), so it stays as it was when the harness changes, until the next sync there. Skills are links into the working copy, so they change with it.
-- **The recommended layout** keeps clones side by side in a parent folder, not inside another repository and not in the home folder: for example `~/work/app`, `~/work/api`, and your own harness as `~/work/my-harness`. Start sessions in that folder or in one clone, and the hook keeps every clone current. A cloud session with several repositories already has this layout in `/home/user`.
+- **The recommended layout** keeps clones side by side in a parent folder, not inside another repository, not in the home folder and not in a session's scratchpad: for example `~/work/app`, `~/work/api`, and your own harness as `~/work/my-harness`. Start sessions in that folder or in one clone, and the hook keeps every clone current. A cloud session with several repositories already has this layout in `/home/user`.
 
 ### What the running session sees
 
@@ -166,7 +167,7 @@ So step 3 above is the one that always works: the agent reads `CLAUDE.local.md` 
 
 ### When the harness changes during the session
 
-The agent may improve the harness in the session ([08-improving.md](08-improving.md)), or pull its new commits. Then run `sync` again, as `new` prints: in the folder the session started in, which rewrites the user-level outputs and the entries it reaches, and with `-C` in each clone that this sync does not reach. `update` does the same after it fetches.
+The agent may improve the harness in the session ([08-improving.md](08-improving.md)), or pull its new commits. Then run `sync` again, as `new` prints: in the folder the session started in, which rewrites the user-level outputs and the entries it reaches, and with `-C` in each clone that this sync does not reach. `update` does the same after it fetches. A clone's `CLAUDE.local.md` that had loaded reaches the session again at the next tool call, with its new text. The start folder's own does not until the session resumes, so the agent reads it again when it needs the new text ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#outside-the-start-folder)).
 
 ### When the harness itself arrives during the session
 

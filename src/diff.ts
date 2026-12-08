@@ -127,8 +127,8 @@ function packageOfUnit(lock: Lock | undefined): (id: string) => string | undefin
 
 /**
  * Compares the harness in the lock at `base` with the lock in this folder: packages, units, and a text diff of each unit
- * that a new version of a package changed. Old versions come from the old lock's tarball URL and integrity, the way
- * `fetch` downloads them, and never run.
+ * that a new version of a package changed. Old versions come from the tarball URL and integrity that the locks at
+ * `base` record, harnesspm's or the package manager's, the way `fetch` downloads them, and never run.
  */
 export function diffHarness(projectDir: string, ref: string | undefined): DiffReport {
   const { base, label } = findBase(projectDir, ref);
@@ -225,16 +225,20 @@ export function diffHarness(projectDir: string, ref: string | undefined): DiffRe
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'harnesspm-diff-'));
     try {
       const located = locateLocked(projectDir)?.located ?? new Map<string, string>();
-      const lookup = packageManagerLock(projectDir);
-      const fetchTo = (name: string, entry: LockPackage, folder: string): string | undefined => {
+      // The old version is in the package manager's lockfile as it was at the base, the new one in the lockfile here.
+      const lookupOld = packageManagerLock(projectDir, (rel) => fileAt(projectDir, base, rel));
+      const lookupNew = packageManagerLock(projectDir);
+      const fetchTo = (name: string, entry: LockPackage, folder: string, lookup: typeof lookupNew, where: string): string | undefined => {
         if (entry.resolved?.startsWith('file:') && !entry.resolved.endsWith('.tgz')) {
           warnings.push(`${name} ${entry.version}: it comes from a folder, not a tarball, so its old text is not shown`);
           return undefined;
         }
         const found = entry.integrity === undefined ? lookup(name, entry.version!) : {};
+        const integrity = entry.integrity ?? found.integrity;
+        if (integrity === undefined) warnings.push(`${name} ${entry.version}: no integrity in ${LOCK_FILE} or the package manager's lockfile ${where}, so the download is not checked`);
         const target = path.join(work, 'packages', folder);
         try {
-          download(projectDir, name, entry.resolved ?? found.resolved ?? `${name}@${entry.version}`, entry.integrity ?? found.integrity, target);
+          download(projectDir, name, entry.resolved ?? found.resolved ?? `${name}@${entry.version}`, integrity, target);
           return target;
         } catch (error) {
           warnings.push(`${name} ${entry.version}: ${error instanceof Error ? error.message : String(error)}. Its text is not shown.`);
@@ -244,8 +248,8 @@ export function diffHarness(projectDir: string, ref: string | undefined): DiffRe
       for (const [name, changed] of toShow) {
         const was = oldPackages[name]!;
         const now = newPackages[name]!;
-        const oldDir = fetchTo(name, was, `old/${name}`);
-        const newDir = located.get(name) ?? fetchTo(name, now, `new/${name}`);
+        const oldDir = fetchTo(name, was, `old/${name}`, lookupOld, `at ${short}`);
+        const newDir = located.get(name) ?? fetchTo(name, now, `new/${name}`, lookupNew, 'here');
         if (oldDir === undefined || newDir === undefined) continue;
         const oldPkg = loadPackage(oldDir, was, oldConfig?.implicit[name] ?? config.implicit[name]);
         const newPkg = loadPackage(newDir, now, config.implicit[name]);
