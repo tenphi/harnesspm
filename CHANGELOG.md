@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0
+
+### Minor Changes
+
+- [#115](https://github.com/tenphi/harnesspm/pull/115) [`817e768`](https://github.com/tenphi/harnesspm/commit/817e768ac31974fa5c3d0ce3867e2d7ba9807089) Thanks [@tenphi](https://github.com/tenphi)! - Implicit harnesses go further: skills in group folders such as `skills/compositions/router-query` are linked, an `implicit` entry may name a package that a dependency brings (such as `@tanstack/router-core`), a skill whose name a closer skill has is linked as `<plugin>-<name>`, `sync` names the packages that listed skills `require`, docs that are one file get a pointer straight to the page, and `status` and `init` also name dependencies that ship docs.
+
+- [#113](https://github.com/tenphi/harnesspm/pull/113) [`5b76ab7`](https://github.com/tenphi/harnesspm/commit/5b76ab72b2320f62916a748e4396ccf85888855b) Thanks [@tenphi](https://github.com/tenphi)! - Use skills and docs from dependencies that ship no harness: list a package in `implicit` in `harnesspm.json` to link its root `skills/` folder (the one pnpm and TanStack Intent read) or to use a docs folder or file, such as `"docs": "README.md"`. `status` and `init` name the direct dependencies that ship skills without a harness.
+
 ## 0.20.0
 
 ### Minor Changes
