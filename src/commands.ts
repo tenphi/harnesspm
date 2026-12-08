@@ -19,11 +19,12 @@ import { checkHarness } from './check.ts';
 import { checkLocalFiles, excludeWritable, formatFinding, type Finding } from './doctor.ts';
 import { CONFIG_FILE, CONFIG_SCHEMA } from './config.ts';
 import { loadHarnessPackage, NS, shippedDocs } from './manifest.ts';
-import { emptyEntries, heldEntries, trustOf, type TrustState } from './exec-outputs.ts';
+import { emptyEntries, heldEntries, readHookGrant, trustOf, writeHookGrant, type HookGrant, type TrustState } from './exec-outputs.ts';
 import { childProjects, childRepos, hasParentOutputs, isParentFolder, parentToSync, removeGone, writeParent, writePointer } from './parent.ts';
 import { buildLock, LOCK_FILE, readLock, serializeLock, type Lock } from './lock.ts';
 import { applyPlan, checkPlan, claudeImport, computePlan, repoStateFile, STATE_DIR, type Plan } from './outputs.ts';
 import { fetchLocked, locateLocked } from './fetch.ts';
+import { diffHarness } from './diff.ts';
 import { createPatch, createUnit, KINDS, resolveTarget, type Kind } from './new.ts';
 import { reviewedState, type Reviewed } from './reviewed.ts';
 import { hookInput, skipsHook } from './hook-filter.ts';
@@ -65,6 +66,9 @@ function grantStep(projectDir: string, inTerminal: string, withAdd = true): stri
 
 const firstThree = (items: string[]): string => `${items.slice(0, 3).join('; ')}${items.length > 3 ? '; …' : ''}`;
 const heldList = (report: UserReport): string => `${plural(report.held.length, 'entry', 'entries')} that an agent cannot grant (${firstThree(report.held)})${report.why !== undefined ? `, because ${report.why}` : ''}`;
+const grantedList = ({ entries, why }: HookGrant): string => `${plural(entries.length, 'entry', 'entries')} that a hook run granted while ${why} (${firstThree(entries)})`;
+/** A hook run grants what the working tree holds (spec 6.2, rule 4), so a person checks it: the line clears once the change is reviewed. */
+const GRANTED_STEP = `A person checks the change with \`${NPX_ANY} diff\` and \`git diff\`. This clears once the repository is as reviewed again, or after their \`${NPX_ANY} approve\`.`;
 const unwrittenList = ({ entries, branch }: NonNullable<UserReport['unwritten']>): string => `${plural(entries.length, 'entry', 'entries')} that ${branch} records (${firstThree(entries)})`;
 
 /** The person's step for everything an agent cannot grant itself (spec 6.2, rule 4). */
@@ -76,7 +80,11 @@ const WAITING = '⏳ Waiting for a person';
  * approve, and entries an agent's run held back (spec 6.2). What any sync writes is not a person's step.
  */
 function waitingLines(report: UserReport, projectDir: string): string[] {
-  return [...new Set(report.pending), ...(report.held.length > 0 ? [`${heldList(report)}. ${grantStep(projectDir, APPROVE)}`] : [])];
+  return [
+    ...new Set(report.pending),
+    ...(report.held.length > 0 ? [`${heldList(report)}. ${grantStep(projectDir, APPROVE)}`] : []),
+    ...(report.granted ? [`${grantedList(report.granted)}. ${GRANTED_STEP}`] : []),
+  ];
 }
 
 function printWaiting(out: Output, lines: string[]): void {
@@ -250,10 +258,15 @@ function writeProject(
   const changed: string[] = [];
   const plan = computePlan(resolved.team, resolved.full, { widen: !model });
   const reviewed = model ? reviewedFor(projectDir, resolved.team, plan) : undefined;
+  const granting = model ? undefined : hookGranting(projectDir, resolved.team, plan);
   const applied = applyPlan(projectDir, plan, { committed: !options.keepCommitted, reviewed: reviewed?.ok === true });
   changed.push(...applied.changed);
   report.held.push(...(plan.telemetryHeld !== undefined ? [plan.telemetryHeld] : []), ...applied.held);
   if (reviewed?.ok === false && (applied.teamHeld || plan.telemetryHeld !== undefined)) report.why = reviewed.reason;
+  if (granting) {
+    writeHookGrant(repoStateFile(projectDir), granting.record);
+    if (granting.now.length > 0) report.granted = { entries: granting.now, why: granting.record!.why };
+  }
   report.pending.push(...(plan.exec.team?.pending ?? []), ...plan.exec.added.pending);
   // A parent folder above the project, once a sync ran there, gets this project's hooks too (spec 4.10). The agent's
   // model never adds one there, not even what the default branch records: the folder is the person's.
@@ -268,6 +281,9 @@ function writeProject(
 
 /** Where events about a resolved project go (spec chapter 14). */
 const eventContext = (res: Resolution): EventContext => ({ projectDir: res.projectDir, project: res.projectName, workspaces: res.workspaces.map((ws) => ws.key) });
+
+/** An entry without the `-C <path>` of a hook above the project: events carry no local paths (spec 14.2). */
+const withoutPath = (entry: string): string => entry.replace(/ -C (?:'(?:[^']|'\\'')*'|"[^"]*"|\S+)/g, '');
 
 /**
  * The `sync` event: packages, the units that changed since the last lock, and what an agent's sync held back and why
@@ -289,8 +305,9 @@ function syncEvent(team: Resolution, before: Lock | undefined, after: Lock | und
     removed: Object.keys(old).filter((id) => units[id] === undefined),
     changed: Object.keys(units).filter((id) => old[id] !== undefined && old[id].hash !== units[id]!.hash),
     pending: pending.map((p) => p.name),
-    // A hook above the project names it with `-C <its path>`; events carry no local paths (spec 14.2).
-    ...(report.held.length > 0 ? { held: report.held.map((entry) => entry.replace(/ -C (?:'(?:[^']|'\\'')*'|"[^"]*"|\S+)/g, '')), reason: report.why } : {}),
+    ...(report.held.length > 0 ? { held: report.held.map(withoutPath), reason: report.why } : {}),
+    // A hook run grants what the working tree holds: which entries, while the repository was not as reviewed (spec 6.2, rule 4).
+    ...(report.granted ? { granted: report.granted.entries.map(withoutPath), reason: report.granted.why } : {}),
   });
 }
 
@@ -792,6 +809,24 @@ function reviewedFor(projectDir: string, team: Resolution | undefined, plan: Pla
 }
 
 /**
+ * What a run that is not the model's grants of the repository's entries, for the record that `status` reads (spec 6.2,
+ * rule 4; 13.13). A hook run adds what it grants while the repository is not in its reviewed state; the record clears
+ * once the repository is as reviewed again, and with a person's run, such as `sync` or `approve` in their terminal.
+ * Undefined when the record stays as it is: in CI, in a Codex run, and when the repository's layers are not resolved.
+ */
+function hookGranting(projectDir: string, team: Resolution | undefined, plan: Plan): { record?: HookGrant; now: string[] } | undefined {
+  if (team === undefined || plan.committed === undefined || plan.exec.team === undefined || codexRun() || process.env['CI'] === 'true') return undefined;
+  if (caller() !== 'hook') return { now: [] };
+  const stateFile = repoStateFile(projectDir);
+  const before = readHookGrant(stateFile);
+  const now = heldEntries('team', plan.exec.team, stateFile);
+  if (now.length === 0 && before === undefined) return undefined;
+  const reviewed = reviewedState(projectDir, team, plan.committed.lock);
+  if (reviewed.ok) return { now: [] };
+  return { record: { entries: [...new Set([...(before?.entries ?? []), ...now])], why: reviewed.reason }, now };
+}
+
+/**
  * What a sync by the agent's model would leave pending and hold back now (spec 6.2, rule 4), and what any sync would
  * write because it is in the reviewed state. `status` and `doctor` show it; `sync` reports the same list from what it
  * wrote, so the count matches everywhere.
@@ -809,6 +844,8 @@ function preview(projectDir: string, resolved: Resolved): { plan?: Plan; report:
     else report.held.push(...team);
     if (reviewed?.ok === false && report.held.length > 0) report.why = reviewed.reason;
     report.held.push(...heldEntries('added', plan.exec.added, stateFile));
+    const granted = readHookGrant(stateFile);
+    if (granted) report.granted = granted;
   }
   if (process.env['CI'] !== 'true') report.held.push(...userHeld(resolved.added));
   return { ...(plan ? { plan } : {}), report };
@@ -1491,6 +1528,21 @@ export function newUnit(cwd: string, kind: string, name: string, options: { to?:
     for (const line of nextAfterNew(projectDir, options.to !== undefined)) out.log(line);
   }
   sync(projectDir, out, { quiet: true, write: true });
+  return 0;
+}
+
+/** `harnesspm diff [<ref>]`: what changed in the harness since a commit a person reviewed (spec 10.1). */
+export function diff(cwd: string, ref: string | undefined, out: Output): number {
+  const report = diffHarness(findProjectDir(cwd), ref);
+  printWarnings(out, report.warnings);
+  const head = `harnesspm diff: ${report.label} (${report.base.slice(0, 7)}) → this folder`;
+  if (report.lines.length === 0) {
+    out.log(`${head}: no harness changes.`);
+    return 0;
+  }
+  out.log(head);
+  out.log('');
+  for (const line of report.lines) out.log(line);
   return 0;
 }
 

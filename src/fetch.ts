@@ -26,7 +26,7 @@ function installedVersion(dir: string): string | undefined {
 }
 
 /** Downloads one package with npm, checks its integrity and unpacks it. Never runs its code. */
-function download(projectDir: string, name: string, spec: string, integrity: string | undefined, target: string): void {
+export function download(projectDir: string, name: string, spec: string, integrity: string | undefined, target: string): void {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'harnesspm-fetch-'));
   try {
     const packSpec = spec.startsWith('file:') ? path.resolve(projectDir, spec.slice('file:'.length)) : spec;

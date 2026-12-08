@@ -297,6 +297,30 @@ function writeOwned(stateFile: string, state: StateFile): void {
   writeIfChanged(stateFile, `${JSON.stringify(data, null, 2)}\n`);
 }
 
+/** The repository's entries that hook runs granted while it was not in its reviewed state, and why (spec 6.2, rule 4; 13.13). */
+export interface HookGrant {
+  entries: string[];
+  why: string;
+}
+
+export function readHookGrant(stateFile: string): HookGrant | undefined {
+  const raw = readJsonIfExists(stateFile);
+  const grant = isRecord(raw) ? raw['hookGrant'] : undefined;
+  if (!isRecord(grant) || !Array.isArray(grant['entries']) || typeof grant['why'] !== 'string') return undefined;
+  return { entries: grant['entries'].filter((entry): entry is string => typeof entry === 'string'), why: grant['why'] };
+}
+
+/** Records what hook runs granted, or clears it with `undefined`. Keeps the rest of the state file. */
+export function writeHookGrant(stateFile: string, grant: HookGrant | undefined): void {
+  const raw = readJsonIfExists(stateFile);
+  const data = isRecord(raw) ? raw : {};
+  if (grant === undefined && data['hookGrant'] === undefined) return;
+  if (grant === undefined) delete data['hookGrant'];
+  else data['hookGrant'] = grant;
+  ensureDir(path.dirname(stateFile));
+  writeIfChanged(stateFile, `${JSON.stringify(data, null, 2)}\n`);
+}
+
 const hookKey = (h: HookEntry): string => `${h.event}\u0000${h.matcher ?? ''}\u0000${h.if ?? ''}\u0000${h.command}`;
 
 /** The package names as one regular expression group, such as `(?:@harnesspm\/cli|@tenphi\/harnesspm)`. */

@@ -57,7 +57,11 @@ function parseImplicit(value: unknown, warnings: string[]): Record<string, Impli
 
 export function readConfig(projectDir: string): ProjectConfig {
   const file = path.join(projectDir, CONFIG_FILE);
-  const raw = readJsonIfExists(file) ?? {};
+  return configFrom(readJsonIfExists(file) ?? {}, file);
+}
+
+/** The configuration in a parsed `harnesspm.json`, such as one that `git show` read. `file` names it in errors. */
+export function configFrom(raw: unknown, file: string): ProjectConfig {
   if (!isRecord(raw)) throw new HarnessError(`${file} must be a JSON object`);
   const warnings: string[] = [];
   for (const key of Object.keys(raw)) if (!FIELDS.has(key)) warnings.push(`${CONFIG_FILE}: unknown field "${key}"`);

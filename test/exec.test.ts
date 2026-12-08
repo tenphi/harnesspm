@@ -480,6 +480,65 @@ test('a model run holds back what differs from the default branch, and says what
   assert.doesNotMatch(run(dir, 'sync').stdout, /cannot grant/);
 });
 
+const HOOK = { AI_AGENT: 'claude-code_2-1-326_harness', CLAUDECODE: '1' };
+
+test('a hook run grants what differs from the default branch, and the sync event and status say which entries and why', () => {
+  const dir = app(true);
+  writeFiles(dir, { '.gitignore': 'node_modules/\n.harnesspm/\n', 'harnesspm.json': JSON.stringify({ trust: { '@acme/kit': true }, telemetry: { send: { file: '.harnesspm/events.jsonl' } } }) });
+  assert.equal(run(dir, 'sync').status, 0);
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'Add the kit');
+  git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  const lint = (matcher: string): Record<string, string> => ({
+    'harness/plugin.json': JSON.stringify({ $schema: PLUGIN_SCHEMA, name: 'app', extensions: { 'dev.harnesspm': { scripts: { lint: { file: 'lint.mjs' } } } } }),
+    'harness/lint.mjs': '',
+    'harness/dev.harnesspm/hooks.json': JSON.stringify({ hooks: { PostToolUse: [{ id: 'lint', matcher, run: 'lint' }] } }),
+  });
+  const granted = /(\d+) entr(?:y|ies) that a hook run granted while (.*?) differs? from origin\/main \((.*)\)\. A person checks the change with `npx -y @harnesspm\/cli diff` and `git diff`\. This clears once the repository is as reviewed again, or after their `npx -y @harnesspm\/cli approve`\./;
+  const status = (): string => run(dir, 'status').stdout;
+
+  // An agent's session added a hook to the project's harness. The model's sync holds it back.
+  writeFiles(dir, lint('Edit'));
+  assert.match(runWith(dir, MODEL, 'sync').stdout, /entr(?:y|ies) that an agent cannot grant \(Claude Code hook: .*app:lint/);
+  assert.doesNotMatch(status(), /hook run granted/);
+  // The next session's hook grants what the working tree holds (13.13), and says which entries and why.
+  const hook = runWith(dir, HOOK, 'sync');
+  assert.equal(hook.status, 0, hook.stderr);
+  const line = granted.exec(hook.stdout);
+  assert.ok(line, hook.stdout);
+  assert.match(line[2]!, /harness\/dev\.harnesspm\/hooks\.json|harnesspm\.lock\.json/);
+  assert.match(line[3]!, /Claude Code hook: .*app:lint/);
+  assert.ok(JSON.stringify(json(path.join(dir, '.claude/settings.local.json')).hooks.PostToolUse).includes('app:lint'), 'the hook is written');
+  const sync = read(dir, '.harnesspm/events.jsonl').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.type === 'sync').at(-1);
+  assert.equal(sync.caller, 'hook');
+  assert.equal(sync.granted.length, Number(line[1]));
+  assert.ok(sync.granted.some((entry: string) => entry.includes('app:lint')));
+  assert.match(sync.reason, /differs? from origin\/main$/);
+  assert.equal(sync.held, undefined);
+
+  // status keeps the line after the next hook run, which grants nothing new and so sends no `granted`.
+  const again = runWith(dir, HOOK, 'sync');
+  assert.doesNotMatch(again.stdout, /hook run granted/);
+  assert.match(status(), new RegExp(`⏳ Waiting for a person\n[^]*  - ${line[1]} entr`));
+  assert.match(status(), granted);
+  assert.match(run(dir, 'doctor').stdout, granted);
+
+  // Once the change is merged, the repository is as reviewed again, and the next hook run clears the line.
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'Lint on edit');
+  git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.equal(runWith(dir, HOOK, 'sync').status, 0);
+  assert.doesNotMatch(status(), /hook run granted/);
+
+  // Another unreviewed change: a person's own sync clears the line too.
+  writeFiles(dir, lint('Write'));
+  assert.match(runWith(dir, HOOK, 'sync').stdout, granted);
+  assert.match(status(), granted);
+  assert.equal(run(dir, 'sync').status, 0);
+  assert.doesNotMatch(status(), /hook run granted/);
+});
+
 test('a trusted hook that checks file edits gets a line in the block; an untrusted one does not', () => {
   const dir = app();
   assert.equal(run(dir, 'sync').status, 0);

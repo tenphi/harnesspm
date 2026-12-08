@@ -42,6 +42,8 @@ Projects
                                  run a script of a trusted package
   harnesspm approve [<package>]  a person's step: write what an agent could not grant, and approve
                                  a "pin" package's new version
+  harnesspm diff [<ref>]         what changed in the harness since <ref>, or since where HEAD meets
+                                 origin/HEAD: packages, units, and the text of each changed unit
   harnesspm fetch                download the harness packages in the lock, for jobs without an install
 
 Harnesses on top of the repository's (your team's, your own)
@@ -99,7 +101,7 @@ function projectFolder(argv: string[]): { cwd: string; named: boolean; argv: str
   return { cwd, named: true, argv: argv.slice(2) };
 }
 
-function dispatch(argvIn: string[], { add, approve, check, doctor, fetch, init, mcp, newUnit, notAProject, projectHelp, remove, run, start, status, sync, targetHelp, update, why }: typeof import('./commands.ts')): number | Promise<number> {
+function dispatch(argvIn: string[], { add, approve, check, diff, doctor, fetch, init, mcp, newUnit, notAProject, projectHelp, remove, run, start, status, sync, targetHelp, update, why }: typeof import('./commands.ts')): number | Promise<number> {
   const { cwd, named, argv } = projectFolder(argvIn);
   const [command, ...rest] = argv;
   const isHelp = (arg: string | undefined): boolean => arg === '--help' || arg === '-h';
@@ -156,6 +158,10 @@ function dispatch(argvIn: string[], { add, approve, check, doctor, fetch, init, 
       if (positional.length !== 2) throw new HarnessError('Usage: harnesspm new <kind> <name> [--to <plugin>] [--entry], or harnesspm new patch <rule ID>');
       return newUnit(cwd, positional[0]!, positional[1]!, { ...(to !== undefined ? { to } : {}), entry: rest.includes('--entry') }, out);
     }
+    case 'diff':
+      unknown([]);
+      if (args.length > 1) throw new HarnessError('Usage: harnesspm diff [<ref>]');
+      return diff(cwd, args[0], out);
     case 'fetch':
       unknown([]);
       return fetch(cwd, out);

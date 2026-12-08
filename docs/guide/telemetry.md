@@ -31,7 +31,7 @@ The handler gets events only after a person's `sync` has recorded it in `harness
 | --- | --- |
 | `run` | `harnesspm run` finishes a script, also when a hook runs it |
 | `mcp` | `harnesspm mcp` starts an MCP server |
-| `sync` | `harnesspm sync` writes the outputs. It lists added, removed and changed units. A sync in CI sends none. |
+| `sync` | `harnesspm sync` writes the outputs. It lists added, removed and changed units, the entries an agent's run held back, and those a hook run granted outside the reviewed state. A sync in CI sends none. |
 | `why` | `harnesspm why` finds a unit |
 | `help` | `harnesspm help <target>` prints a package, a rule or a tool |
 | `read` | The agent reads a file of a unit, or loads a file-scoped rule or a workspace's rules by itself. Claude Code only. |

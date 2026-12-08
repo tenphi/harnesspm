@@ -11,6 +11,7 @@ Setup is one command: `npx -y @harnesspm/cli init`. Do what it prints, and commi
 
 - **Tools of a package that is not trusted stay off.** Ask the user before you add a package to `trust` in `harnesspm.json`. Say what each tool does and whether it runs without a prompt: `npx -y @harnesspm/cli help <package>` lists them.
 - **You cannot grant permissions.** When you run harnesspm, new allow rules, hooks and MCP servers wait for a person, unless the default branch already records them. Ask the user to run `npx -y @harnesspm/cli approve` in their own terminal. In a Claude Code cloud session, where the user has no terminal, give them the line that harnesspm prints for the environment's setup script instead. Do not edit agent settings files to work around it.
+- **Show what changed before a person trusts or approves.** `npx -y @harnesspm/cli diff` lists the packages and units that changed since the default branch, with the text of each changed rule, skill, doc and tool. When `status` lists entries that a hook run granted while the repository was not as reviewed, tell the user which and why, and show them the change with `diff` and `git diff`. Do not approve or revert it yourself.
 
 ## Other tasks
 
