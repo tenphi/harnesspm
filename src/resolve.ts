@@ -7,6 +7,7 @@ import {
   loadHarnessPackage,
   loadImplicitPackage,
   ruleMeta,
+  rootSkillNames,
   shipsRootSkills,
   type DocsSource,
   type HarnessPackage,
@@ -17,12 +18,15 @@ import {
 import { discoverExecUnits, type AgentUnit, type HookUnit, type McpUnit, type PermissionsUnit, type ScriptUnit } from './exec-units.ts';
 import { applyPatch, type TouchedSection } from './sections.ts';
 import { findWorkspaces } from './workspaces.ts';
+import { tryFrontmatter } from './frontmatter.ts';
 import { HarnessError, OLD_PACKAGE_NAMES, PACKAGE_NAME, compareVersions, gitIgnoresDir, insideDir, isFile, isRecord, readJsonIfExists, readText, realpath, relPosix } from './util.ts';
 
 export interface ResolvedPackage extends HarnessPackage {
-  /** The package whose `extends` brought this one in, when it is not a direct dependency. */
+  /** The package whose `extends` brought this one in, when it is not a direct dependency. For an implicit harness, the direct dependency that brings it. */
   via?: string;
   direct: boolean;
+  /** How far from the project: 0 for a direct dependency. */
+  depth?: number;
   /** Names of the packages this one passes on through `extends`, transitively. */
   closure: Set<string>;
   /** For an added harness: its scope and source. */
@@ -94,6 +98,8 @@ export interface FinalSkill extends SkillSource {
   original: string;
   replacedBy?: Override;
   replacementConflict?: string;
+  /** Set when the skill is linked under another name, because a closer skill has its own (spec 3.8, rule 7). `name` is the new one. */
+  renamedFrom?: string;
 }
 
 export function rulesById(rules: FinalRule[]): Map<string, FinalRule[]> {
@@ -176,6 +182,8 @@ export interface Resolution {
   excludedPackages: { name: string; by: string }[];
   /** Direct dependencies without a harness that ship root skills and that `implicit` does not list (spec 3.8, rule 1). */
   implicitCandidates: string[];
+  /** Direct dependencies without a harness that `implicit` does not list, by name: their folders, for the docs hint. */
+  withoutHarness: Map<string, string>;
   warnings: string[];
 }
 
@@ -208,6 +216,86 @@ function isOptionalPeer(dir: string, name: string): boolean {
   if (!isRecord(raw) || !isRecord(raw['peerDependencies']) || raw['peerDependencies'][name] === undefined) return false;
   const meta = isRecord(raw['peerDependenciesMeta']) ? raw['peerDependenciesMeta'][name] : undefined;
   return isRecord(meta) && meta['optional'] === true;
+}
+
+/** The nearest dependency of the package in `dir` whose root `skills/` has a folder named `skill` (spec 3.8). */
+function shippedBy(skill: string, dir: string, locate?: (name: string) => string | undefined): string | undefined {
+  const seen = new Set<string>([dir]);
+  let queue = [dir];
+  for (let depth = 0; depth < 3 && queue.length > 0; depth++) {
+    const next: string[] = [];
+    for (const from of queue) {
+      const raw = readJsonIfExists(path.join(from, 'package.json'));
+      if (!isRecord(raw)) continue;
+      for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+        const deps = raw[field];
+        if (!isRecord(deps)) continue;
+        for (const name of Object.keys(deps).sort()) {
+          const child = resolvePackageDir(name, from) ?? locate?.(name);
+          if (!child || seen.has(child)) continue;
+          seen.add(child);
+          if (rootSkillNames(child).includes(skill)) return name;
+          next.push(child);
+        }
+      }
+    }
+    queue = next;
+  }
+  return undefined;
+}
+
+interface Found {
+  dir: string;
+  /** 1 for a dependency of a direct dependency. */
+  depth: number;
+  /** The direct dependency that brings the package. */
+  via?: string;
+  root: string;
+}
+
+/**
+ * Finds installed packages that the roots' direct dependencies bring, nearest first, through `dependencies`,
+ * `optionalDependencies` and `peerDependencies` (spec 3.8, rule 2). `locate` finds what a fetch put outside
+ * node_modules.
+ */
+function findInstalled(names: Set<string>, roots: { key: string; dir: string; deps: string[] }[], locate?: (name: string) => string | undefined): Map<string, Found> {
+  const found = new Map<string, Found>();
+  const seen = new Set<string>();
+  let queue: { dir: string; via: string; root: string }[] = [];
+  for (const root of roots) {
+    for (const name of root.deps) {
+      const dir = resolvePackageDir(name, root.dir) ?? locate?.(name);
+      if (dir && !seen.has(dir)) {
+        seen.add(dir);
+        queue.push({ dir, via: name, root: root.key });
+      }
+    }
+  }
+  for (let depth = 1; queue.length > 0 && found.size < names.size; depth++) {
+    const next: typeof queue = [];
+    for (const { dir, via, root } of queue) {
+      const raw = readJsonIfExists(path.join(dir, 'package.json'));
+      if (!isRecord(raw)) continue;
+      for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+        const deps = raw[field];
+        if (!isRecord(deps)) continue;
+        for (const name of Object.keys(deps).sort()) {
+          const child = resolvePackageDir(name, dir) ?? locate?.(name);
+          if (!child || seen.has(child)) continue;
+          seen.add(child);
+          if (names.has(name) && !found.has(name)) found.set(name, { dir: child, depth, via, root });
+          next.push({ dir: child, via, root });
+        }
+      }
+    }
+    queue = next;
+  }
+  // A fetch locates locked packages only, so a path through packages outside the lock is gone: use the lock's copy.
+  for (const name of names) {
+    const dir = found.has(name) ? undefined : locate?.(name);
+    if (dir) found.set(name, { dir, depth: 1, root: '' });
+  }
+  return found;
 }
 
 interface Occurrence {
@@ -307,10 +395,11 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
     return { key: ws.key, dir: ws.dir, deps: dependencyNames(isRecord(raw) ? raw : {}) };
   })];
   const rootExcluded = new Map(config.exclude.filter((e) => !isUnitId(e)).map((name) => [name, CONFIG_FILE] as const));
-  // `implicit` names direct dependencies only. A harness wins over an entry (spec 3.8, rules 2 and 5).
+  // `implicit` names direct dependencies first, and a harness wins over an entry (spec 3.8, rules 2 and 5).
   const implicitNamed = new Set<string>();
   const harnessWins = new Set<string>();
   const candidates = new Set<string>();
+  const withoutHarness = new Map<string, string>();
   for (const root of team ? roots : []) {
     for (const name of root.deps) {
       const use = config.implicit[name];
@@ -326,6 +415,7 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
       if (!pkg && use) pkg = loadImplicit(dir, use);
       if (!pkg) {
         if (shipsRootSkills(dir)) candidates.add(name);
+        withoutHarness.set(name, dir);
         continue;
       }
       addOccurrence(name, { dir, depth: 0, direct: true });
@@ -334,10 +424,25 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
     }
   }
 
-  for (const name of [...harnessWins].sort()) warnings.push(`${name} ships a harness, so harnesspm uses it and ignores its entry in "implicit" in ${CONFIG_FILE}`);
-  for (const name of Object.keys(team ? config.implicit : {}).sort()) {
-    if (!implicitNamed.has(name)) warnings.push(`${CONFIG_FILE}: "implicit" names ${name}, which is not a direct dependency of the project or of a workspace`);
+  // An entry may name a package that a direct dependency brings: the nearest one is used (spec 3.8, rule 2).
+  const transitive = Object.keys(team ? config.implicit : {}).filter((name) => !implicitNamed.has(name) && !rootExcluded.has(name)).sort();
+  const found = transitive.length > 0 ? findInstalled(new Set(transitive), roots, options.locate) : new Map<string, Found>();
+  for (const name of transitive) {
+    const hit = found.get(name);
+    if (!hit) {
+      warnings.push(`${CONFIG_FILE}: "implicit" names ${name}, which no dependency of the project or of a workspace brings`);
+      continue;
+    }
+    if (load(hit.dir, 'dependencies')) {
+      warnings.push(`${name} ships a harness, so harnesspm ignores its entry in "implicit" in ${CONFIG_FILE}. To use its harness, add ${name} to the project's dependencies.`);
+      continue;
+    }
+    addOccurrence(name, { dir: hit.dir, depth: hit.depth, direct: false, ...(hit.via !== undefined ? { via: hit.via } : {}) });
+    addMember(name, hit.root);
+    loadImplicit(hit.dir, config.implicit[name]!);
   }
+  for (const name of Object.keys(team ? config.implicit : {}).filter((name) => rootExcluded.has(name) && !implicitNamed.has(name))) excludedPackages.push({ name, by: CONFIG_FILE });
+  for (const name of [...harnessWins].sort()) warnings.push(`${name} ships a harness, so harnesspm uses it and ignores its entry in "implicit" in ${CONFIG_FILE}`);
 
   const projectHarness = team ? loadHarnessPackage(projectDir, 'project') : undefined;
   if (projectHarness) {
@@ -405,6 +510,7 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
       // A workspace that another workspace depends on is still this repository's own code.
       ...(own !== undefined ? { layer: 'project' as const } : {}),
       direct: occurrence.direct,
+      depth: occurrence.depth,
       ...(occurrence.via !== undefined ? { via: occurrence.via } : {}),
       closure: closureOf(name),
       members: set,
@@ -571,6 +677,7 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
 
   // Skills: a later package wins on the same name, with a warning (spec 2.9). The highest `replace` gives the folder.
   const skillsByName = new Map<string, FinalSkill>();
+  const implicitSkills: FinalSkill[] = [];
   for (const found of allSkills) {
     const exclusion = excludedBy(found.id, found.pkg.name);
     if (exclusion) {
@@ -595,9 +702,53 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
       const replace = winners.keys().next().value;
       if (replace) skill = { ...found, dir: replace.file!, replacedBy: replace };
     }
+    if (skill.pkg.implicit) {
+      implicitSkills.push(skill);
+      continue;
+    }
     const previous = skillsByName.get(skill.name);
     if (previous && !(skill.pkg.entry && previous.pkg.plugin === skill.pkg.plugin)) warnings.push(`skill "${skill.name}" comes from ${previous.pkg.name} and ${skill.pkg.name}; using ${skill.pkg.name}`);
     skillsByName.set(skill.name, skill);
+  }
+  // An implicit harness's skill never takes a name from a harness's skill, and the package closer to the project keeps
+  // a name that two implicit harnesses share. The other is linked as <plugin>-<name> (spec 3.8, rule 7).
+  const closeness = (pkg: ResolvedPackage): number => (pkg.direct ? 0 : (pkg.depth ?? 1));
+  implicitSkills.sort((a, b) => closeness(a.pkg) - closeness(b.pkg) || a.pkg.name.localeCompare(b.pkg.name));
+  for (const skill of implicitSkills) {
+    if (!skillsByName.has(skill.name)) {
+      skillsByName.set(skill.name, skill);
+      continue;
+    }
+    const name = `${skill.pkg.plugin}-${skill.name}`.replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
+    const holder = skillsByName.get(skill.name)!.pkg.name;
+    if (name.length > 64 || skillsByName.has(name)) {
+      warnings.push(`${skill.id} is left out: ${holder} has a skill named "${skill.name}", and ${name.length > 64 ? `"${name}" is longer than 64 characters` : `"${name}" is taken too`}`);
+      continue;
+    }
+    skillsByName.set(name, { ...skill, name, renamedFrom: skill.name });
+  }
+
+  // A TanStack Intent skill names the skills it builds on in `requires`. Say which package to list for them (spec 3.8).
+  const finalSkills = [...skillsByName.values()];
+  const required = new Map<string, Set<string>>();
+  for (const skill of finalSkills) {
+    if (!skill.pkg.implicit) continue;
+    const { data } = tryFrontmatter(readText(path.join(skill.original, 'SKILL.md')));
+    const requires = Array.isArray(data['requires']) ? data['requires'].filter((entry): entry is string => typeof entry === 'string') : [];
+    for (const entry of requires) {
+      const [pkgName, skillName] = entry.includes('#') ? [entry.slice(0, entry.indexOf('#')), entry.slice(entry.indexOf('#') + 1)] : [undefined, entry.split('/')[0]!];
+      if (finalSkills.some((s) => (s.renamedFrom ?? s.name) === skillName && (pkgName === undefined || s.pkg.name === pkgName))) continue;
+      const owner = pkgName ?? shippedBy(skillName!, skill.pkg.dir, options.locate);
+      if (owner === undefined || owner === skill.pkg.name || config.implicit[owner]?.skills === true) continue;
+      const dir = resolvePackageDir(owner, skill.pkg.dir) ?? options.locate?.(owner);
+      if (!dir || load(dir, 'dependencies')) continue;
+      const by = required.get(owner) ?? new Set<string>();
+      by.add(skill.pkg.name);
+      required.set(owner, by);
+    }
+  }
+  for (const [owner, by] of [...required].sort(([a], [b]) => a.localeCompare(b))) {
+    warnings.push(`skills of ${[...by].sort().join(' and ')} require skills of ${owner}, which "implicit" in ${CONFIG_FILE} does not list. To add them: "${owner}": { "skills": true }`);
   }
 
   const docs: FinalDocs[] = [];
@@ -633,7 +784,7 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
     config,
     packages,
     rules,
-    skills: [...skillsByName.values()],
+    skills: finalSkills,
     docs,
     scripts,
     hooks,
@@ -644,6 +795,7 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
     excludedUnits,
     excludedPackages,
     implicitCandidates: [...candidates].sort(),
+    withoutHarness,
     warnings,
   };
 }

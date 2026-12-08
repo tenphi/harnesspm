@@ -30,7 +30,7 @@ Instructions for agents and people who work on this repository.
 
 ## yaml (no harness)
 
-- Docs: .harnesspm/docs/yaml/llms.txt (yaml:docs)
+- Docs: .harnesspm/docs/yaml/README.md (yaml:docs)
 
 ## @harnesspm/cli (this project)
 

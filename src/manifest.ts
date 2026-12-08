@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 import type { ImplicitUse } from './config.ts';
 import { parseFrontmatter, stringList, tryFrontmatter } from './frontmatter.ts';
-import { HarnessError, isDir, isFile, isInside, isRecord, listDir, readJson, readJsonIfExists, readText, realpath } from './util.ts';
+import { HarnessError, isDir, isFile, isInside, isRecord, listDir, readJson, readJsonIfExists, readText, realpath, relPosix } from './util.ts';
 
 export const NS = 'dev.harnesspm';
 export const PLUGIN_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
@@ -50,8 +50,8 @@ export interface HarnessPackage {
 /** What harnesspm found of an implicit harness: only skills and docs (spec 3.8, rule 3). */
 export interface ImplicitHarness {
   use: ImplicitUse;
-  /** Valid skill folders in the package's root `skills/`, by name. */
-  skills: string[];
+  /** Valid skills in the package's root `skills/` folder, one level of category folders included. */
+  skills: { name: string; dir: string }[];
   /** The docs folder, or the one page when `docs` names a file. */
   docs?: { dir: string; file?: string };
 }
@@ -119,40 +119,89 @@ export function implicitPluginName(name: string): string {
   return plugin;
 }
 
-/** Whether a package root has `skills/<name>/SKILL.md`, the folder that pnpm and TanStack Intent read (spec 3.8). */
-export function shipsRootSkills(dir: string): boolean {
+/**
+ * The skill folders in a package's root `skills/`: `skills/<name>/SKILL.md`, and `skills/<group>/<name>/SKILL.md` when
+ * `skills/<group>/` has no SKILL.md of its own. pnpm and TanStack Intent read both (spec 3.8, rule 6).
+ */
+function skillFolders(dir: string): { folder: string; where: string }[] {
   const skillsDir = path.join(dir, 'skills');
-  return listDir(skillsDir).some((name) => isFile(path.join(skillsDir, name, 'SKILL.md')));
+  const found: { folder: string; where: string }[] = [];
+  for (const name of listDir(skillsDir)) {
+    const folder = path.join(skillsDir, name);
+    if (isFile(path.join(folder, 'SKILL.md'))) found.push({ folder, where: `skills/${name}` });
+    else for (const child of listDir(folder)) if (isFile(path.join(folder, child, 'SKILL.md'))) found.push({ folder: path.join(folder, child), where: `skills/${name}/${child}` });
+  }
+  return found;
+}
+
+/** Whether a package root ships skills where pnpm and TanStack Intent look for them (spec 3.8). */
+export function shipsRootSkills(dir: string): boolean {
+  return skillFolders(dir).length > 0;
+}
+
+/** The names of the skill folders in a package's root `skills/`, valid or not. */
+export function rootSkillNames(dir: string): string[] {
+  return skillFolders(dir).map(({ folder }) => path.basename(folder));
 }
 
 /**
  * The valid skills in a package's root `skills/` folder. The project cannot fix a dependency's files, so each skill
  * that breaks the Agent Skills format is left out with a problem, which `sync` prints as a warning (spec 3.8, rule 6).
  */
-function rootSkills(dir: string, problems: string[]): string[] {
-  const skillsDir = path.join(dir, 'skills');
-  const skills: string[] = [];
-  for (const name of listDir(skillsDir)) {
-    const folder = path.join(skillsDir, name);
-    const file = path.join(folder, 'SKILL.md');
-    const where = `skills/${name}`;
-    if (!isFile(file)) {
-      // Category folders, such as skills/<group>/<name>/SKILL.md, which pnpm reads too (spec 13.12).
-      if (listDir(folder).some((child) => isFile(path.join(folder, child, 'SKILL.md')))) problems.push(`${where}/ holds skills in deeper folders, which harnesspm does not read: left out`);
-      continue;
-    }
-    const { data, error } = tryFrontmatter(readText(file), `${where}/SKILL.md`);
+function rootSkills(dir: string, problems: string[]): { name: string; dir: string }[] {
+  const skills: { name: string; dir: string }[] = [];
+  for (const { folder, where } of skillFolders(dir)) {
+    const name = path.basename(folder);
+    const { data, error } = tryFrontmatter(readText(path.join(folder, 'SKILL.md')), `${where}/SKILL.md`);
     const problem = error !== undefined
       ? error
       : typeof data['description'] !== 'string' || data['description'].trim() === ''
         ? 'it has no "description"'
         : data['name'] !== name
           ? `its "name" is ${data['name'] === undefined ? 'missing' : `"${String(data['name'])}"`}, and must be its folder's, "${name}"`
-          : undefined;
+          : skills.some((skill) => skill.name === name)
+            ? `the package has another skill named "${name}"`
+            : undefined;
     if (problem !== undefined) problems.push(`the skill in ${where}/SKILL.md is left out: ${problem}`);
-    else skills.push(name);
+    else skills.push({ name, dir: folder });
   }
   return skills;
+}
+
+/** The `.md` and `.mdx` files in a folder and below it. */
+function countPages(dir: string): number {
+  let count = 0;
+  for (const name of listDir(dir)) {
+    const full = path.join(dir, name);
+    if (isDir(full)) count += countPages(full);
+    else if (/\.mdx?$/.test(name)) count++;
+  }
+  return count;
+}
+
+/**
+ * Docs that a package without a harness ships, for a hint (spec 3.8): the folder of an `llms.txt` up to three folders
+ * deep, else `docs/` or `dist/docs/` with Markdown in it. A person decides whether they are worth the agent's time.
+ */
+export function shippedDocs(dir: string): { docs: string; pages: number } | undefined {
+  const find = (folder: string, depth: number): string | undefined => {
+    for (const name of listDir(folder).sort()) {
+      if (name === 'node_modules' || name.startsWith('.')) continue;
+      const full = path.join(folder, name);
+      if (depth > 0 && name === 'llms.txt' && isFile(full)) return folder;
+      if (depth < 3 && isDir(full)) {
+        const found = find(full, depth + 1);
+        if (found !== undefined) return found;
+      }
+    }
+    return undefined;
+  };
+  const llms = find(dir, 0);
+  for (const folder of llms !== undefined ? [llms] : [path.join(dir, 'docs'), path.join(dir, 'dist', 'docs')]) {
+    const pages = countPages(folder);
+    if (pages > 0) return { docs: relPosix(dir, folder), pages };
+  }
+  return undefined;
 }
 
 /** The docs that `implicit` names: a folder, or one `.md` or `.mdx` file, inside the package (spec 3.8). */
@@ -311,10 +360,9 @@ export interface PackageUnits {
 export function discoverUnits(pkg: HarnessPackage, skip: Set<string>): PackageUnits {
   if (pkg.implicit) {
     // Only skills and docs, and nothing always on (spec 3.8, rule 3).
-    const skillsDir = path.join(pkg.dir, 'skills');
     const skills: SkillSource[] = pkg.implicit.skills
-      .filter((name) => !skip.has(path.join(skillsDir, name)))
-      .map((name) => ({ kind: 'skills', id: `${pkg.plugin}:skills/${name}`, name, pkg, dir: path.join(skillsDir, name) }));
+      .filter((skill) => !skip.has(skill.dir))
+      .map(({ name, dir }) => ({ kind: 'skills', id: `${pkg.plugin}:skills/${name}`, name, pkg, dir }));
     const docs = pkg.implicit.docs;
     return { rules: [], skills, ...(docs ? { docs: { kind: 'docs' as const, id: `${pkg.plugin}:docs`, pkg, ...docs } } : {}) };
   }

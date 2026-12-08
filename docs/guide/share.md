@@ -214,6 +214,17 @@ The folder is not a skill of its own. It takes the upstream skill's ID and place
 
 With harnesspm in your repository, your own agents also read your harness, in the project layer. Contributors see what users see.
 
+## A harness for a package you don't own
+
+Some packages ship no harness. You can still share rules and skills for one:
+
+- **Ask upstream first.** A harness in the package itself follows its versions. Offer it to the package's owners, with the files your agent drafted.
+- **Use what the package ships.** When it has skills or docs without a harness, a project lists it in `implicit` instead. See [Packages without a harness](./use.md#packages-without-a-harness).
+- **Publish a package of your own** with a harness about the other one, such as `@acme/router-guide` for `@acme/router`. Name that package and the versions it fits in the rules and the README. List it in `peerDependencies` with that range, so the user's package manager warns when it does not fit. Projects add your package as a dev dependency, like any harness.
+- **For your team only**, put the rules in your team's harness instead. See [Add your own or your team's harness](./add-your-own.md).
+
+harnesspm has no field yet that ties a harness to another package's versions ([open questions](https://github.com/tenphi/harnesspm/blob/main/docs/spec/13-open-questions.md#1312-removed-in-review)).
+
 ## More
 
 - [Package format](https://github.com/tenphi/harnesspm/blob/main/docs/spec/02-package-format.md) in the specification: every unit kind, manifest field and validation rule.

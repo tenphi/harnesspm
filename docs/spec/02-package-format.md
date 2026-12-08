@@ -232,9 +232,9 @@ Commands name scripts and MCP servers in a short form, `<plugin name>:<name>`: `
 ## 2.9 Naming rules
 
 1. Plugin names MUST be unique within one resolved graph. On a clash, harnesspm stops and names both packages. The consumer can then exclude one of them.
-2. **harnesspm never renames a skill.** The Agent Skills format requires a skill's `name` to match its folder name, and agents look skills up by that name.
+2. **harnesspm never renames a skill of a harness.** The Agent Skills format requires a skill's `name` to match its folder name, and agents look skills up by that name. A package without a harness made no choice of names, so its skill is linked as `<plugin>-<name>` when a closer skill has its name, from a generated copy whose `name` matches ([3.8](03-resolution.md#38-implicit-harnesses), rule 7).
 3. Skill names SHOULD start with the plugin name, such as `uikit-review`, so names from different packages do not collide. `harnesspm check` warns when they do not.
-4. When two layers ship a skill with the same name, the higher layer wins and harnesspm prints a warning.
+4. When two layers ship a skill with the same name, the higher layer wins and harnesspm prints a warning. A skill of an implicit harness never takes a name from a harness's skill.
 5. Script names MUST be unique within a plugin. Agents call them as `<plugin name>:<script>`, such as `uikit:probe`.
 
 ## 2.10 Validation

@@ -19,6 +19,7 @@ description: Every field of harnesspm.json, and the per-machine files harnesspm.
   "replace": { "acme-styles:rules/usage": "./harnesspm/styles-usage.md" },
   "patch": { "acme-colors:rules/usage": "./harnesspm/patches/acme-colors-usage.patch.md" },
   "trust": { "@acme/ui": true, "@acme/colors": "pin" },
+  "implicit": { "@acme/router": { "skills": true }, "@acme/charts": { "docs": "dist/docs" } },
   "telemetry": { "events": "all", "send": { "file": ".harnesspm/events.jsonl" } }
 }
 ```
@@ -30,9 +31,19 @@ description: Every field of harnesspm.json, and the per-machine files harnesspm.
 | `replace` | object | `{}` | Rule or skill ID → path of a project file, or skill folder, that takes its place. |
 | `patch` | object | `{}` | Rule ID → path of a patch that changes some of its sections. |
 | `trust` | object | `{}` | Package name → `true` (follows upgrades) or `"pin"` (each new version needs `harnesspm approve`). Lets the package's scripts, hooks, MCP servers and allow rules run. |
+| `implicit` | object | `{}` | Package name → what to use of a dependency without a harness: `{ "skills": true, "docs": "<path>" }`. |
 | `telemetry` | object | off | Events and the handler that gets them. |
 
 Paths are relative to the project root. Unknown fields give a warning. The schema ships with the package, at [`schema/harnesspm.schema.json`](https://unpkg.com/@harnesspm/cli/schema/harnesspm.schema.json).
+
+### `implicit`
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `skills` | boolean | `false` | `true` links each `skills/<name>/SKILL.md` at the package root, and each `skills/<group>/<name>/SKILL.md` in a group folder. |
+| `docs` | string | — | A folder, or one `.md` or `.mdx` file, in the package, such as `"dist/docs"` or `"README.md"`. |
+
+A key is a direct dependency, or a package that one brings, such as `@acme/router-core`. A package with a harness ignores its entry. See [Packages without a harness](../use.md#packages-without-a-harness).
 
 ### `telemetry`
 

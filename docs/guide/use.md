@@ -47,13 +47,15 @@ Some packages ship skills or docs for agents without a `harness/` folder: skills
 }
 ```
 
-- `"skills": true` links each `skills/<name>/SKILL.md` of the package, as a harness package's skills are linked.
-- `"docs"` names a folder, or one `.md` or `.mdx` file such as `README.md`, as the package's docs. An `llms.txt` in the folder is its index.
-- Only your direct dependencies, and only skills and docs: nothing always on, and nothing that runs. Its skills lose `allowed-tools` and `hooks` until you [trust the package](./trust.md).
+- `"skills": true` links each `skills/<name>/SKILL.md` of the package, and each `skills/<group>/<name>/SKILL.md` in a group folder, as a harness package's skills are linked.
+- `"docs"` names a folder, or one `.md` or `.mdx` file such as `README.md`, as the package's docs. An `llms.txt` in the folder is its index. The block points at one file directly.
+- Your direct dependencies, and packages they bring, such as `@acme/router-core` under `@acme/router`. Only skills and docs: nothing always on, and nothing that runs. Its skills lose `allowed-tools` and `hooks` until you [trust the package](./trust.md).
+- When a listed skill needs the skills of another package, as TanStack Intent's `requires` says, `sync` warns with the entry that adds them.
 - Unit IDs take the package's name: `@acme/router` is `acme-router`, so its skills are `acme-router:skills/<name>`. `exclude`, `why` and `help` take them, and the block and `status` show `(no harness)`.
+- Two skills can't share a name. A harness's skill keeps it, then the package closer to your project. The other is linked as `<plugin>-<name>`, such as `acme-router-core-auth`, and `why` shows it.
 - A package that ships a harness uses it, and harnesspm ignores its entry with a warning. A skill that pnpm already links gets no second link.
 
-`npx -y @harnesspm/cli status` names the direct dependencies that ship skills and are not listed, with the entry that uses them. Every skill adds to the agent's context in each session, so list only the packages you want. The [specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/03-resolution.md#38-implicit-harnesses) has every rule, and the [survey](https://github.com/tenphi/harnesspm/blob/main/docs/research/implicit-harnesses.md) shows what packages ship today.
+`npx -y @harnesspm/cli status` names the direct dependencies that ship skills and are not listed, with the entry that uses them. One more line names those that ship docs, with the folder and its number of pages: check that they are docs for users before you list one. Every skill adds to the agent's context in each session, so list only the packages you want. The [specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/03-resolution.md#38-implicit-harnesses) has every rule, and the [survey](https://github.com/tenphi/harnesspm/blob/main/docs/research/implicit-harnesses.md) shows what packages ship today.
 
 ## Stable paths
 

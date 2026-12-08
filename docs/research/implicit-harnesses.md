@@ -2,7 +2,7 @@
 
 **In short**
 
-- Root `skills/<name>/SKILL.md` is a real convention: 16 of 640 popular packages ship it, most of them through TanStack Intent. pnpm and TanStack Intent both use these skills only after the project agrees.
+- Root `skills/<name>/SKILL.md` is a real convention: 16 of 640 popular packages ship it, most of them through TanStack Intent, some in group folders. pnpm and TanStack Intent both use these skills only after the project agrees. TanStack's skills require skills of the packages below them, and their names clash.
 - `llms.txt` is not a package convention. 1 of 640 popular packages ships one, Next.js, in `dist/docs/`, and no package ships one at its root. It is a website convention.
 - `docs/` folders are common and mixed: real user docs (AI SDK, MUI, Turborepo), rule docs (an ESLint plugin, 295 pages) and one-page stubs. A project has to choose them.
 - A package's own `AGENTS.md` is mixed too: 7 of 10 speak to users' agents, 3 to contributors. Nothing in the file says which.
@@ -27,6 +27,10 @@ Results by convention follow. A package that already has `harness/` is listed ap
 | 489 popular packages | 1: `@tanstack/table-core` 9.3.1 |
 
 - Eight of them carry the `tanstack-intent` keyword. TanStack Intent nests sub-skills, such as `skills/router-core/auth-and-guards/SKILL.md` below `skills/router-core/SKILL.md`. The top skill points at them, and they come along when its folder is linked.
+- TanStack Intent also groups skills in folders without a `SKILL.md` of their own, with valid names: `@tanstack/react-router` 1.171.0 has `skills/compositions/router-query` and `skills/lifecycle/migrate-from-react-router`, and `@tanstack/react-start` 1.170.1 has `skills/lifecycle/migrate-from-nextjs`. An earlier version of this note said that only Redux Toolkit uses such folders.
+- Every skill in the 16 packages, 42 in all, has a description and a `name` that matches its folder.
+- TanStack Intent skills name the skills they build on in `requires`, a field Agent Skills does not have: `router-core`, a sub-skill as `router-core/data-loading`, or another package's skill as `@tanstack/table-core#table-state`. A framework package's skills require the core package's, which it brings: `@tanstack/react-router` depends on `@tanstack/router-core`, and `@tanstack/react-table` on `@tanstack/table-core`.
+- Skill names clash between packages that a project uses together. `table-state` and `migrate-v8-to-v9` are skills of both `@tanstack/react-table` and `@tanstack/table-core`. tRPC's 16 skills have generic names, such as `auth`, `caching`, `links` and `validators`.
 - `@reduxjs/toolkit` 2.16.0 ships only category folders, `skills/<category>/<name>/SKILL.md`, with names such as `build-modern-redux-apps/modern-redux`. Agent Skills allows lowercase letters, digits and hyphens in a `name`, and the name must match the folder ([specification](https://agentskills.io/specification)), so these names break the format.
 - Skills elsewhere in a package: `playwright-core` 1.62.1 keeps three in `lib/tools/skills/` for its own CLI to install, `@mastra/core` 1.87.0 one in `dist/docs/`, and `@tanstack/intent` 0.5.7 four in `meta/`.
 
@@ -80,7 +84,8 @@ pnpm links each skill under its folder name into every `.<agent>/skills` folder 
 
 ## What harnesspm took from this
 
-- Root skills, from direct dependencies, opt-in per package, as pnpm does.
-- No `llms.txt`, `docs/` or `AGENTS.md` read by itself. The project names a folder or a file of a dependency as its docs.
+- Root skills and valid skills in group folders, opt-in per package, as pnpm does. An entry may also name a package that a direct dependency brings, such as `@tanstack/router-core`, because TanStack's framework packages require their core's skills. harnesspm never follows `requires` by itself: `sync` names the package to list.
+- On a name clash, a harness's skill and then the package closer to the project keep the name. The other skill is linked as `<plugin>-<name>`, as pnpm links `pnpm-<package>-<skill>`, so both stay usable.
+- No `llms.txt`, `docs/` or `AGENTS.md` read by itself. The project names a folder or a file of a dependency as its docs. The report names the candidates: the folder of an `llms.txt`, else `docs/` or `dist/docs/`, with the number of pages.
 - A link that already leads to the same skill, such as pnpm's, is left alone, so one skill is not linked twice.
-- Nested and category skills, dependencies' `AGENTS.md` and other cases wait in [spec 13.12](../spec/13-open-questions.md#1312-removed-in-review), each with what would bring it back.
+- Skills with invalid names, dependencies' `AGENTS.md` and other cases wait in [spec 13.12](../spec/13-open-questions.md#1312-removed-in-review), each with what would bring it back.
