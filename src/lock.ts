@@ -226,8 +226,9 @@ export function serializeLock(lock: Lock): string {
 }
 
 /**
- * Whether the lock text on disk records the same as `expected`. A lock that harnesspm 0.3 wrote, with the
- * project's own version, still counts as up to date; the next sync drops the version.
+ * Whether the lock text on disk records the same as `expected`. Older locks still count as up to date, and the next
+ * sync rewrites them: one that harnesspm 0.3 wrote, with the project's own version, and one that names a dependency's
+ * patch by its install folder, as harnesspm 0.22.0 and earlier did.
  */
 export function sameLock(text: string | undefined, expected: string): boolean {
   if (text === expected) return true;
@@ -235,10 +236,35 @@ export function sameLock(text: string | undefined, expected: string): boolean {
     const lock = JSON.parse(text ?? '') as unknown;
     if (!isRecord(lock) || !isRecord(lock['packages']) || `${JSON.stringify(lock, null, 2)}\n` !== text) return false;
     for (const entry of Object.values(lock['packages'])) if (isRecord(entry) && entry['project'] === true) delete entry['version'];
+    if (isRecord(lock['patches'])) {
+      const patches = currentPatches(lock['patches'] as Lock['patches']);
+      if (patches === undefined) return false;
+      lock['patches'] = patches;
+    }
     return `${JSON.stringify(lock, null, 2)}\n` === expected;
   } catch {
     return false;
   }
+}
+
+/**
+ * The lock's patches under the names harnesspm gives them now. Up to 0.22.0 it named a dependency's patch from the
+ * project, through the folder the package manager installed it in, such as
+ * `node_modules/.pnpm/<store folder>/node_modules/@acme/ui/harness/x.patch.md`, and now by its package path, the part
+ * after the last `node_modules/`. Undefined when two old names become one, which only a sync can settle.
+ */
+function currentPatches(patches: Lock['patches']): Lock['patches'] | undefined {
+  const result: Lock['patches'] = {};
+  for (const [ruleId, byPatch] of Object.entries(patches)) {
+    const named: Lock['patches'][string] = {};
+    for (const [patch, sections] of Object.entries(byPatch)) {
+      const name = patch.replace(/^(?:.*\/)?node_modules\//, '');
+      if (Object.hasOwn(named, name)) return undefined;
+      named[name] = sections;
+    }
+    result[ruleId] = sortKeys(named);
+  }
+  return result;
 }
 
 export function readLock(projectDir: string): Lock | undefined {
@@ -251,10 +277,11 @@ export function readLock(projectDir: string): Lock | undefined {
 export function patchDrift(previous: Lock | undefined, next: Lock): string[] {
   if (!previous) return [];
   const warnings: string[] = [];
+  const old = currentPatches(previous.patches) ?? previous.patches;
   for (const [ruleId, byPatch] of Object.entries(next.patches)) {
     for (const [patch, sections] of Object.entries(byPatch)) {
       for (const [heading, sectionHash] of Object.entries(sections)) {
-        const before = previous.patches[ruleId]?.[patch]?.[heading];
+        const before = old[ruleId]?.[patch]?.[heading];
         if (before !== undefined && before !== sectionHash) {
           warnings.push(`${ruleId}: upstream changed the section "${heading}" that ${patch} changes. Check that the patch is still right.`);
         }

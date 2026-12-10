@@ -60,6 +60,14 @@ What follows for harnesspm:
 
 Also observed: pnpm's `node_modules/.pnpm` layout needs no special case. Resolving `extends` from each package's real folder finds the dependencies pnpm links next to it.
 
+One place did depend on the layout. 🔍 Observed in December 2026 with pnpm 11 and harnesspm 0.19:
+
+- Up to 0.22.0, the lock named a dependency's patch by its path from the project. With pnpm, that path runs through the store folder, such as `node_modules/.pnpm/@tenphi+cookbook@0.34.1_<peers>_<hash>/node_modules/@tenphi/cookbook/harness/dev.harnesspm/patches/glaze-colors.patch.md`.
+- pnpm names that folder after the package's version and its peers. A bump of a peer, such as React or Vite, gave `@tenphi/cookbook` a new folder with the same files.
+- So the lock changed with no change to any patch, and `sync --check` failed in CI on every such bump until someone ran `sync`. A version bump also hid an upstream change to a patched section, since the old hash sat under the old name.
+
+Now the lock names a dependency's patch by its package path, such as `@tenphi/cookbook/harness/dev.harnesspm/patches/glaze-colors.patch.md` ([spec 6.3](../spec/06-trust.md#63-the-lock)).
+
 ## Workspace overrides
 
 🔍 With harnesspm 0.10.0, an npm workspace that depended on Cookbook caused its Glaze rule patches and skill replacement to appear in a second workspace that depended only on Glaze. A fixture with the same dependency shape reproduced the behavior on 0.10.0. Rules now use the overrides discovered for their workspace, and a skill keeps its original root link when its consumers disagree. [Issue #65](https://github.com/tenphi/harnesspm/issues/65)

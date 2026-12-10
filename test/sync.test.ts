@@ -273,6 +273,70 @@ test('S2: a middle package changes what it passes on, and the project builds on 
   assert.match(run(dir, 'help', '@tenphi/tasty').stdout, /### Style values \(tasty:rules\/style-values\)\n\nAlways on\. Changed by harnesspm\.json: this is the text agents get here\.\n\nOurs\.\n/);
 });
 
+/** `chain()` with UI Kit patching a section of Tasty's state-maps rule, and a way to move UI Kit as pnpm does. */
+function patchingChain(): { dir: string; moveUikit: (storeFolder: string) => void; key: string } {
+  const dir = chain();
+  const link = path.join(dir, 'node_modules/@cube-dev/ui-kit');
+  const manifest = JSON.parse(read(link, 'harness/plugin.json'));
+  manifest.extensions['dev.harnesspm'].patch = { 'tasty:rules/state-maps': './dev.harnesspm/state-maps.patch.md' };
+  writeFiles(link, { 'harness/plugin.json': JSON.stringify(manifest), 'harness/dev.harnesspm/state-maps.patch.md': '## Order\n\nAlphabetical.\n' });
+  // pnpm keeps a package in a store folder named after its version and peers, and links it into node_modules.
+  const moveUikit = (storeFolder: string): void => {
+    const target = path.join(dir, 'node_modules/.pnpm', storeFolder, 'node_modules/@cube-dev/ui-kit');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.renameSync(fs.realpathSync(link), target);
+    fs.rmSync(link, { force: true });
+    fs.symlinkSync(target, link);
+  };
+  return { dir, moveUikit, key: '@cube-dev/ui-kit/harness/dev.harnesspm/state-maps.patch.md' };
+}
+
+test('the lock names a dependency\'s patch by its package path, so a pnpm store folder that moves leaves the lock as it is', () => {
+  const { dir, moveUikit, key } = patchingChain();
+  moveUikit('@cube-dev+ui-kit@0.206.1_react@19.2.0');
+  assert.equal(run(dir, 'sync').status, 0);
+  const lock = JSON.parse(read(dir, 'harnesspm.lock.json'));
+  assert.deepEqual(Object.keys(lock.patches['tasty:rules/state-maps']), [key]);
+  assert.match(run(dir, 'why', 'tasty:rules/state-maps').stdout, /patch +@cube-dev\/ui-kit\/harness\/dev\.harnesspm\/state-maps\.patch\.md \(from @cube-dev\/ui-kit\)/);
+
+  // A peer bump gives the same version another store folder.
+  moveUikit('@cube-dev+ui-kit@0.206.1_react@19.3.0');
+  const check = run(dir, 'sync', '--check');
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+
+  // A new version that changes the section the patch replaces still warns.
+  moveUikit('@cube-dev+ui-kit@0.207.0_react@19.3.0');
+  writeFiles(dir, {
+    'node_modules/@cube-dev/ui-kit/node_modules/@tenphi/tasty/harness/dev.harnesspm/rules/state-maps.md': TASTY_RULES['dev.harnesspm/rules/state-maps.md'].replace('Default first.', 'Default last.'),
+  });
+  assert.match(run(dir, 'sync').stderr, /upstream changed the section "Order" that @cube-dev\/ui-kit\/harness\/dev\.harnesspm\/state-maps\.patch\.md changes/);
+});
+
+test('a lock that names a dependency\'s patch by its install path, as harnesspm 0.22.0 wrote it, still counts as up to date', () => {
+  const { dir, moveUikit, key } = patchingChain();
+  moveUikit('@cube-dev+ui-kit@0.206.1_react@19.2.0');
+  writeFiles(dir, { 'harnesspm.json': JSON.stringify({ patch: { 'tasty:rules/state-maps': './agents/state-maps.patch.md' } }), 'agents/state-maps.patch.md': '## One map\n\nTwo maps are fine.\n' });
+  assert.equal(run(dir, 'sync').status, 0);
+  const current = read(dir, 'harnesspm.lock.json');
+  const lock = JSON.parse(current);
+  const patches = lock.patches['tasty:rules/state-maps'];
+  assert.deepEqual(Object.keys(patches), [key, 'agents/state-maps.patch.md']);
+  // Earlier versions named it from the project, through the store folder, and sorted it after the project's own patch.
+  const legacy = `node_modules/.pnpm/@cube-dev+ui-kit@0.206.1_react@19.1.0/node_modules/${key}`;
+  lock.patches['tasty:rules/state-maps'] = { 'agents/state-maps.patch.md': patches['agents/state-maps.patch.md'], [legacy]: patches[key] };
+  writeFiles(dir, { 'harnesspm.lock.json': `${JSON.stringify(lock, null, 2)}\n` });
+  const check = run(dir, 'sync', '--check');
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+
+  // The section hashes it holds still find an upstream change, and the next sync writes the package path.
+  writeFiles(dir, {
+    'node_modules/@cube-dev/ui-kit/node_modules/@tenphi/tasty/harness/dev.harnesspm/rules/state-maps.md': TASTY_RULES['dev.harnesspm/rules/state-maps.md'].replace('Default first.', 'Default last.'),
+  });
+  assert.match(run(dir, 'sync').stderr, /upstream changed the section "Order" that @cube-dev\/ui-kit\/harness\/dev\.harnesspm\/state-maps\.patch\.md changes/);
+  assert.deepEqual(Object.keys(JSON.parse(read(dir, 'harnesspm.lock.json')).patches['tasty:rules/state-maps']), [key, 'agents/state-maps.patch.md']);
+  assert.notEqual(read(dir, 'harnesspm.lock.json'), current, 'the new section hash');
+});
+
 test('a middle package replaces an upstream skill with a folder of its own, which keeps the skill\'s ID and place', () => {
   const dir = chain();
   const tasty = path.join(dir, 'node_modules/@cube-dev/ui-kit/node_modules/@tenphi/tasty');
