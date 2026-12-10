@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.1
+
+### Patch Changes
+
+- [#119](https://github.com/tenphi/harnesspm/pull/119) [`9d7eb53`](https://github.com/tenphi/harnesspm/commit/9d7eb5329946ad995c9a33d01da5acd45f3deb75) Thanks [@tenphi](https://github.com/tenphi)! - The lock names a dependency's patch by its package path, such as `@acme/ui/harness/dev.harnesspm/patches/colors.patch.md`, instead of the folder the package manager installed the package in. With pnpm, a bump of one of the package's peers no longer makes `harnesspm.lock.json` out of date, and an upgrade that changes a patched section is reported again. A lock written by 0.22.0 or earlier still counts as up to date, and the next `sync` renames its patches.
+
 ## 0.22.0
 
 ### Minor Changes
