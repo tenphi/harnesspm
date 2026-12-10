@@ -19,7 +19,7 @@ import { discoverExecUnits, type AgentUnit, type HookUnit, type McpUnit, type Pe
 import { applyPatch, type TouchedSection } from './sections.ts';
 import { findWorkspaces } from './workspaces.ts';
 import { tryFrontmatter } from './frontmatter.ts';
-import { HarnessError, OLD_PACKAGE_NAMES, PACKAGE_NAME, compareVersions, gitIgnoresDir, insideDir, isFile, isRecord, readJsonIfExists, readText, realpath, relPosix } from './util.ts';
+import { HarnessError, OLD_PACKAGE_NAMES, PACKAGE_NAME, compareVersions, gitIgnoresDir, insideDir, isFile, isInside, isRecord, readJsonIfExists, readText, realpath, relPosix } from './util.ts';
 
 export interface ResolvedPackage extends HarnessPackage {
   /** The package whose `extends` brought this one in, when it is not a direct dependency. For an implicit harness, the direct dependency that brings it. */
@@ -68,7 +68,7 @@ export interface Override {
 }
 
 export interface AppliedPatch {
-  /** Patch file, relative to the project. */
+  /** Patch file: from its package, such as `@acme/ui/harness/x.patch.md`, for a dependency's; else from the project. */
   patch: string;
   by: string;
   sections: TouchedSection[];
@@ -654,7 +654,10 @@ export function resolve(projectDirInput: string, options: ResolveOptions = {}): 
     let text = readText(from);
     const patches: AppliedPatch[] = [];
     for (const p of patchOverrides) {
-      const patchName = relPosix(projectDir, p.file!);
+      // The lock keys a patch by this name. A dependency's install folder can change without its contents: pnpm's store
+      // folder carries the version and the peers. So a dependency's patch is named by its package path, as Node resolves it.
+      const from = p.from?.layer === 'dependencies' && isInside(p.from.dir, p.file!) ? p.from : undefined;
+      const patchName = from ? `${from.name}/${relPosix(from.dir, p.file!)}` : relPosix(projectDir, p.file!);
       const result = applyPatch(text, readText(p.file!), patchName);
       text = result.text;
       warnings.push(...result.warnings);

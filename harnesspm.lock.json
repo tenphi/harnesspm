@@ -72,7 +72,7 @@
     },
     "harnesspm:docs": {
       "kind": "docs",
-      "hash": "dc8804242e887b90"
+      "hash": "2ecf35b8bf2fbcc7"
     },
     "harnesspm:rules/generated-files": {
       "kind": "rules",
@@ -138,18 +138,18 @@
       }
     },
     "glaze:rules/colors": {
-      "node_modules/@tenphi/cookbook/harness/dev.harnesspm/patches/glaze-colors.patch.md": {
+      "@tenphi/cookbook/harness/dev.harnesspm/patches/glaze-colors.patch.md": {
         "Checking a theme": "caf25f3b5adae6a8",
         "Where colors come from": "ce40127f100138c6"
       }
     },
     "tasty-lint:rules/usage": {
-      "node_modules/@tenphi/cookbook/harness/dev.harnesspm/patches/tasty-lint-usage.patch.md": {
+      "@tenphi/cookbook/harness/dev.harnesspm/patches/tasty-lint-usage.patch.md": {
         "After you change styles": "b5a2a1dc94cb8a0d"
       }
     },
     "tasty:rules/usage": {
-      "node_modules/@tenphi/cookbook/harness/dev.harnesspm/patches/tasty-usage.patch.md": {
+      "@tenphi/cookbook/harness/dev.harnesspm/patches/tasty-usage.patch.md": {
         "Checking styles": "6fc039e8c6929820"
       }
     }
