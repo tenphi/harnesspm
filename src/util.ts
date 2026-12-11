@@ -396,6 +396,21 @@ export function caller(env: NodeJS.ProcessEnv = process.env): Caller {
   return 'person';
 }
 
+/**
+ * Variables that coding agents set in the shell where they run commands. `AI_AGENT` is shared, the others belong to one
+ * agent each. Some agents give that shell a terminal, so a question there would wait for an answer nobody gives.
+ */
+const AGENT_SHELL_MARKERS = ['AI_AGENT', 'CLAUDECODE', 'CODEX_CI', 'CODEX_TOOL_CALL_ID', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'GEMINI_CLI', 'CURSOR_AGENT', 'ANTIGRAVITY_AGENT', 'AUGMENT_AGENT', 'OPENCODE_CLIENT'];
+
+/**
+ * True in a command that an agent runs, or in an agent's shell: an agent's model, its hooks, or a person's command typed
+ * into the agent. A person's own terminal has none of the markers. Like `caller`, it is advisory (spec 6.2, rule 5).
+ */
+export function agentShell(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (caller(env) !== 'person') return true;
+  return AGENT_SHELL_MARKERS.some((name) => (env[name] ?? '') !== '') || env['CURSOR_EXTENSION_HOST_ROLE'] === 'agent-exec';
+}
+
 /** True when Codex's model runs the command: Codex marks only those (spec 6.2, rule 4). */
 export function codexRun(env: NodeJS.ProcessEnv = process.env): boolean {
   return env['CODEX_CI'] === '1' || (env['CODEX_TOOL_CALL_ID'] ?? '') !== '';

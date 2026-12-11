@@ -17,7 +17,8 @@ import {
 } from './added.ts';
 import { checkHarness } from './check.ts';
 import { checkLocalFiles, excludeWritable, formatFinding, type Finding } from './doctor.ts';
-import { CONFIG_FILE, CONFIG_SCHEMA } from './config.ts';
+import { addTrust, CONFIG_FILE, CONFIG_SCHEMA, type TrustValue } from './config.ts';
+import { asker, askTrust, canAsk, type TrustQuestion } from './ask.ts';
 import { loadHarnessPackage, NS, shippedDocs } from './manifest.ts';
 import { emptyEntries, heldEntries, readHookGrant, trustOf, writeHookGrant, type HookGrant, type TrustState } from './exec-outputs.ts';
 import { childProjects, childRepos, hasParentOutputs, isParentFolder, parentToSync, removeGone, writeParent, writePointer } from './parent.ts';
@@ -37,7 +38,7 @@ import { demoteHeadings } from './sections.ts';
 import { tryFrontmatter } from './frontmatter.ts';
 import { commandCaller, describeSend, outsideField, readIndex, readTelemetryState, sendEvent, type EventContext } from './telemetry.ts';
 import { migrateSessionHook, userHeld, writeUserOutputs, writeUserSettings, type UserReport } from './user-outputs.ts';
-import { HarnessError, NPX_ANY, OLD_PACKAGE_NAMES, PACKAGE_NAME, PACKAGE_NAMES, addExclude, codexRun, gitExclude, gitExcludeFile, gitIgnoreSource, inCloudSession, insideDir, isDir, isFile, isRecord, readJson, readJsonIfExists, readTextIfExists, relPosix, runner, shellWord, writeIfChanged } from './util.ts';
+import { HarnessError, NPX_ANY, OLD_PACKAGE_NAMES, PACKAGE_NAME, PACKAGE_NAMES, addExclude, agentShell, codexRun, gitExclude, gitExcludeFile, gitIgnoreSource, inCloudSession, insideDir, isDir, isFile, isRecord, readJson, readJsonIfExists, readTextIfExists, relPosix, runner, shellWord, writeIfChanged } from './util.ts';
 import { spawnSync } from 'node:child_process';
 
 export interface Output {
@@ -476,29 +477,38 @@ const TOOL_LINES = 8;
  * it does and whether it runs without a prompt, the hooks and MCP servers, or one line per package when there are many.
  */
 function untrustedTools(team: Resolution): { lines: string[]; packages: string[] } {
-  const rows: [string, string][] = [];
-  const perPackage: [string, string][] = [];
-  const packages: string[] = [];
+  const waiting = untrustedPackages(team);
+  const rows: [string, string][] = waiting.flatMap(({ name, tools }) => tools.map((tool): [string, string] => [name, tool]));
+  const perPackage: [string, string][] = waiting.map(({ name, summary, pkg }) => [name, `${summary}: \`${NPX_ANY} help ${helpTarget(pkg)}\``]);
+  const chosen = rows.length > TOOL_LINES ? perPackage : rows;
+  const width = Math.max(0, ...chosen.map(([name]) => name.length)) + 2;
+  return { lines: chosen.map(([name, text]) => `  ${name.padEnd(width)}${text}`), packages: waiting.map(({ name }) => name) };
+}
+
+/**
+ * The dependencies with scripts, hooks or MCP servers that "trust" does not name yet: what each ships, and one line per
+ * tool, with what it does and whether it runs without a prompt (spec 6.2). `init` lists them, and `approve` asks about each.
+ */
+function untrustedPackages(team: Resolution): (TrustQuestion & { pkg: ResolvedPackage })[] {
+  const result: (TrustQuestion & { pkg: ResolvedPackage })[] = [];
   for (const pkg of team.packages) {
     if (pkg.layer !== 'dependencies' || team.config.trust[pkg.name] !== undefined) continue;
     const scripts = team.scripts.filter((s) => s.pkg === pkg);
     const hooks = team.hooks.filter((h) => h.pkg === pkg);
     const servers = team.mcp.filter((m) => m.pkg === pkg);
     if (scripts.length + hooks.length + servers.length === 0) continue;
-    packages.push(pkg.name);
-    const tools = scripts.filter((s) => s.description !== undefined);
-    for (const s of tools) {
+    const tools: string[] = [];
+    const described = scripts.filter((s) => s.description !== undefined);
+    for (const s of described) {
       const events = [...new Set(hooks.filter((h) => h.run === s.name).map((h) => h.event))];
-      rows.push([pkg.name, `${pkg.plugin}:${s.name} — ${s.description}${s.allow ? ' · no prompt' : ''}${events.length > 0 ? ` · a ${events.join(' and ')} hook runs it` : ''}`]);
+      tools.push(`${pkg.plugin}:${s.name} — ${s.description}${s.allow ? ' · no prompt' : ''}${events.length > 0 ? ` · a ${events.join(' and ')} hook runs it` : ''}`);
     }
-    for (const h of hooks) if (!tools.some((s) => s.name === h.run)) rows.push([pkg.name, `a ${h.event} hook runs ${pkg.plugin}:${h.run}`]);
-    for (const m of servers) rows.push([pkg.name, `MCP server ${pkg.plugin}:${m.name}`]);
-    const what = [plural(scripts.length, 'script'), plural(hooks.length, 'hook'), plural(servers.length, 'MCP server')].filter((w) => !w.startsWith('0 '));
-    perPackage.push([pkg.name, `${what.join(', ')}: \`${NPX_ANY} help ${helpTarget(pkg)}\``]);
+    for (const h of hooks) if (!described.some((s) => s.name === h.run)) tools.push(`a ${h.event} hook runs ${pkg.plugin}:${h.run}`);
+    for (const m of servers) tools.push(`MCP server ${pkg.plugin}:${m.name}`);
+    const summary = [plural(scripts.length, 'script'), plural(hooks.length, 'hook'), plural(servers.length, 'MCP server')].filter((w) => !w.startsWith('0 ')).join(', ');
+    result.push({ pkg, name: pkg.name, version: pkg.version, summary, tools });
   }
-  const chosen = rows.length > TOOL_LINES ? perPackage : rows;
-  const width = Math.max(0, ...chosen.map(([name]) => name.length)) + 2;
-  return { lines: chosen.map(([name, text]) => `  ${name.padEnd(width)}${text}`), packages };
+  return result;
 }
 
 /**
@@ -605,8 +615,10 @@ export function init(projectDir: string, out: Output): number {
     out.log(`${WAITING}${tools.lines.length > 0 ? ': these tools stay off until a person trusts their package.' : ''}`);
     for (const line of tools.lines) out.log(line);
     if (tools.lines.length > 0) {
-      const step = inCloudSession() ? ` and commits it. ${grantStep(projectDir, APPROVE, false)}` : `, then runs \`${NPX_ANY} approve\` in their own terminal.`;
-      out.log(`  To turn one on, a person adds its package to "trust" in ${CONFIG_FILE}${step} An agent never changes "trust" itself.`);
+      const step = inCloudSession()
+        ? `a person adds its package to "trust" in ${CONFIG_FILE} and commits it. ${grantStep(projectDir, APPROVE, false)}`
+        : `a person runs \`${NPX_ANY} approve\` in their own terminal, which asks about each package.`;
+      out.log(`  To turn one on, ${step} An agent never changes "trust" itself.`);
     }
     for (const line of others) out.log(`  - ${line}`);
   }
@@ -1487,11 +1499,28 @@ export function targetHelp(cwd: string, target: string, out: Output): number {
   return 0;
 }
 
-/** Approves new versions of "pin" packages and writes what a model run left pending (spec 6.2). */
-export function approve(cwd: string, name: string | undefined, out: Output): number {
-  if (caller() === 'model') throw new HarnessError('`harnesspm approve` is for a person. Ask the person to run it in their own terminal.');
+/**
+ * `harnesspm approve [<package> [--pin]]`, the person's step (spec 6.2): trusts packages, asking at a terminal or by name,
+ * approves new versions of "pin" packages, and writes what a model run left pending. It refuses agents, and asks only
+ * where nobody but a person can answer.
+ */
+export async function approve(cwd: string, name: string | undefined, options: { pin: boolean }, out: Output): Promise<number> {
+  if (agentShell()) throw new HarnessError('`harnesspm approve` is for a person. Ask the person to run it in their own terminal.');
+  if (options.pin && name === undefined) throw new HarnessError('Usage: harnesspm approve [<package> [--pin]]');
   const projectDir = findProjectDir(cwd);
-  const resolved = resolveAll(projectDir, { withAdded: false });
+  let resolved = resolveAll(projectDir, { withAdded: false });
+  if (resolved.team) {
+    const chosen = name !== undefined ? trustByName(resolved.team, name, options.pin, out) : await trustByAnswers(resolved.team, out);
+    if (chosen === 'stopped') {
+      out.log('Stopped. Nothing changed.');
+      return 130;
+    }
+    if (Object.keys(chosen).length > 0) {
+      addTrust(projectDir, chosen);
+      for (const [pkg, value] of Object.entries(chosen)) out.log(`✅ trusted ${pkg} in ${CONFIG_FILE}${value === 'pin' ? ' ("pin": this version only)' : ''}`);
+      resolved = resolveAll(projectDir, { withAdded: false });
+    }
+  }
   if (resolved.team) {
     const lock = readLock(projectDir) ?? buildLock(resolved.team, undefined);
     let approved = 0;
@@ -1505,10 +1534,32 @@ export function approve(cwd: string, name: string | undefined, out: Output): num
         out.log(`✅ approved ${pkg.name} ${pkg.version}`);
       }
     }
-    if (name !== undefined && approved === 0 && resolved.team.config.trust[name] !== 'pin') throw new HarnessError(`${name} is not a "pin" package in ${CONFIG_FILE}`);
     if (approved > 0) writeIfChanged(path.join(projectDir, LOCK_FILE), serializeLock(lock));
   }
   return sync(projectDir, out, { write: true });
+}
+
+/** `approve <package>`: trusts a dependency that "trust" does not name yet. A "pin" one gets its new version approved. */
+function trustByName(team: Resolution, name: string, pin: boolean, out: Output): Record<string, TrustValue> {
+  const current = team.config.trust[name];
+  if (current === true) {
+    out.log(pin ? `${name} is already trusted with true in ${CONFIG_FILE}. To pin it, change its entry to "pin".` : `${name} is already trusted in ${CONFIG_FILE}.`);
+    return {};
+  }
+  if (current === 'pin') return {};
+  if (!team.packages.some((pkg) => pkg.layer === 'dependencies' && pkg.name === name)) {
+    throw new HarnessError(`${name} is not a harness package that this project installs. \`${NPX_ANY} help\` lists them.`);
+  }
+  return { [name]: pin ? 'pin' : true };
+}
+
+/** Plain `approve`: at a terminal, asks about each package whose tools wait for trust. Elsewhere, it asks nothing. */
+async function trustByAnswers(team: Resolution, out: Output): Promise<Record<string, TrustValue> | 'stopped'> {
+  const waiting = untrustedPackages(team);
+  if (waiting.length === 0 || !canAsk()) return {};
+  const chosen = await askTrust(waiting, (line) => out.log(line), asker(process.stdin, process.stdout));
+  out.log('');
+  return chosen;
 }
 
 export function newUnit(cwd: string, kind: string, name: string, options: { to?: string; entry?: boolean }, out: Output): number {

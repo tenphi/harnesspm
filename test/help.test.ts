@@ -37,7 +37,7 @@ test('the block summarizes an always-on rule by its sections; help <package> pri
   const help = run(dir, 'help', '@acme/kit');
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /### Kit \(kit:rules\/usage\)\n\nAlways on\.\n\n#### Components\n\nUse kit components\.\n\n##### Buttons\n\nOne primary button\.\n\n#### Colors\n\nUse tokens\.\n/);
-  assert.match(help.stdout, /## Tools\n\n⚠️ {2}Not trusted, so they stay off in this project and `run` refuses them\. A person adds "@acme\/kit": true to "trust" in harnesspm\.json, then runs `npx -y @harnesspm\/cli approve`\.\n- `npx -y @harnesspm\/cli run kit:tokens <part of a name> \[--json\]` — Find a token · no prompt \(kit:scripts\/tokens\)\n/);
+  assert.match(help.stdout, /## Tools\n\n⚠️ {2}Not trusted, so they stay off in this project and `run` refuses them\. A person runs `npx -y @harnesspm\/cli approve` in their own terminal, which asks whether to trust it, or adds "@acme\/kit": true to "trust" in harnesspm\.json\.\n- `npx -y @harnesspm\/cli run kit:tokens <part of a name> \[--json\]` — Find a token · no prompt \(kit:scripts\/tokens\)\n/);
   assert.doesNotMatch(help.stdout, /kit:fmt` —/, 'a script without a description is not a tool');
   assert.match(help.stdout, /## Hooks\n\n⚠️ {2}Not trusted[^\n]*\n- PostToolUse, Claude Code on `Edit\|Write` and Codex on `apply_patch`: runs `kit:fmt` \(kit:hooks\/fmt\)\n/);
   assert.match(help.stdout, /## Skills\n\n- kit-review: read node_modules\/\.harnesspm\/pkgs\/@acme\/kit\/harness\/skills\/kit-review\/SKILL\.md \(kit:skills\/kit-review\)/);

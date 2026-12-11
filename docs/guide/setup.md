@@ -39,7 +39,7 @@ Rules, docs and skills work now.
   @acme/colors  acme-colors:contrast — Measure the WCAG contrast of a text color on a background · no prompt
   @acme/styles  acme-styles:check — Check the styles in a file · no prompt · a PostToolUse hook runs it
   @acme/ui      acme-ui:tokens — Find a color token by a part of its name, with its light and dark values · no prompt
-  To turn one on, a person adds its package to "trust" in harnesspm.json, then runs `npx -y @harnesspm/cli approve` in their own terminal. An agent never changes "trust" itself.
+  To turn one on, a person runs `npx -y @harnesspm/cli approve` in their own terminal, which asks about each package. An agent never changes "trust" itself.
 
 To commit: .gitignore, AGENTS.md, CLAUDE.md, harnesspm.json, harnesspm.lock.json, package.json, package-lock.json
 In CI, after the install: npx -y @harnesspm/cli sync --check
@@ -72,12 +72,26 @@ The list holds only what git sees as new or changed, so it may be shorter in you
 
 ## 3. Turn on a package's tools
 
-A package can ship scripts, hooks and MCP servers. They are code, so they run only when your project trusts the package. Trust is your decision, in two steps:
+A package can ship scripts, hooks and MCP servers. They are code, so they run only when your project trusts the package. Trust is your decision, and one command in your own terminal takes it:
 
-1. The package goes into `trust` in `harnesspm.json`. You edit the file, or tell your agent which packages to add. An agent never adds one by itself. From then on, the package's scripts run through `harnesspm run`, with your agent's usual permission prompt.
-2. You run `npx -y @harnesspm/cli approve` in your own terminal. It writes what an agent may not grant itself: the new hooks, MCP servers and allow rules. Your agent cannot do this step. When an agent runs `sync`, these wait until the change is merged into the default branch, and `approve` refuses an agent.
+```shell
+npx -y @harnesspm/cli approve
+```
 
-For step 1, ask your agent what is waiting first, then say which packages you trust:
+For each package whose tools wait, it shows what each tool does and asks:
+
+```text
+@acme/styles 3.4.1: 1 script, 1 hook
+  acme-styles:check — Check the styles in a file · no prompt · a PostToolUse hook runs it
+Trust @acme/styles? [y/p/N]
+```
+
+- `y` trusts the package, also in later versions. `p` pins it to this version. Enter skips it.
+- It writes your answers into `trust` in `harnesspm.json`, and then what an agent may not grant itself: the new hooks, MCP servers and allow rules. From then on, the package's scripts run through `harnesspm run`, with your agent's usual permission prompt.
+- `npx -y @harnesspm/cli approve @acme/ui` trusts one package without a question. Add `--pin` to pin it.
+- Your agent cannot do this step: `approve` refuses an agent. It asks only in a person's terminal, and each question waits 60 seconds at most.
+
+You can also tell your agent which packages to trust. It adds them to `trust`, but the hooks, MCP servers and allow rules it cannot grant wait for your `approve`, or until the change is merged into the default branch. An agent never adds a package to `trust` by itself. Ask what is waiting first, then say which packages you trust:
 
 ```text
 Which harnesspm tools are waiting for me, and what does each one do?
@@ -102,7 +116,7 @@ The script of `@acme/ui` then appears in the block as a tool. The commands at th
 - Tool: `acme-ui:tokens` — Find a color token by a part of its name, with its light and dark values (acme-ui:scripts/tokens)
 ```
 
-`@acme/ui` asks for its script to run without a prompt, so step 2 also writes an allow rule for it into `.claude/settings.local.json` and Codex's rules. `true` follows upgrades. Use `"pin"` for a package your team does not control: each new version then waits for `npx -y @harnesspm/cli approve`. See [Trust and safety](./trust.md).
+`@acme/ui` asks for its script to run without a prompt, so `approve` also writes an allow rule for it into `.claude/settings.local.json` and Codex's rules. `true` follows upgrades. Use `"pin"` for a package your team does not control: each new version then waits for `npx -y @harnesspm/cli approve`. See [Trust and safety](./trust.md).
 
 ## 4. Keep it current
 
@@ -149,9 +163,9 @@ $ npx -y @harnesspm/cli
   ✅ Committed outputs are up to date
   ✅ 40 per-machine outputs in place
 ⏳ Waiting for a person
-  - @acme/colors: 1 script (not trusted). A person adds "@acme/colors": true to "trust" in harnesspm.json, then runs `npx -y @harnesspm/cli approve`.
-  - @acme/styles: 1 script, 1 hook (not trusted). A person adds "@acme/styles": true to "trust" in harnesspm.json, then runs `npx -y @harnesspm/cli approve`.
-  - @acme/ui: 1 script (not trusted). A person adds "@acme/ui": true to "trust" in harnesspm.json, then runs `npx -y @harnesspm/cli approve`.
+  - @acme/colors: 1 script (not trusted). A person runs `npx -y @harnesspm/cli approve` in their own terminal, which asks whether to trust it, or adds "@acme/colors": true to "trust" in harnesspm.json.
+  - @acme/styles: 1 script, 1 hook (not trusted). A person runs `npx -y @harnesspm/cli approve` in their own terminal, which asks whether to trust it, or adds "@acme/styles": true to "trust" in harnesspm.json.
+  - @acme/ui: 1 script (not trusted). A person runs `npx -y @harnesspm/cli approve` in their own terminal, which asks whether to trust it, or adds "@acme/ui": true to "trust" in harnesspm.json.
 
 ✅ Ready. Nothing to fix.
 ```

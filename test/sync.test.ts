@@ -855,12 +855,12 @@ test('init lists the tools that wait for a person, with what each does, whether 
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stdout,
-    /\n\nRules, docs and skills work now\.\n⏳ Waiting for a person: these tools stay off until a person trusts their package\.\n  @acme\/kit  kit:tokens — Find a token · no prompt\n  @acme\/kit  a PostToolUse hook runs kit:fmt\n  To turn one on, a person adds its package to "trust" in harnesspm\.json, then runs `npx -y @harnesspm\/cli approve` in their own terminal\. An agent never changes "trust" itself\.\n\n/,
+    /\n\nRules, docs and skills work now\.\n⏳ Waiting for a person: these tools stay off until a person trusts their package\.\n  @acme\/kit  kit:tokens — Find a token · no prompt\n  @acme\/kit  a PostToolUse hook runs kit:fmt\n  To turn one on, a person runs `npx -y @harnesspm\/cli approve` in their own terminal, which asks about each package\. An agent never changes "trust" itself\.\n\n/,
   );
   assert.doesNotMatch(result.stdout, /- @acme\/kit: /, 'the package is listed once, by its tools');
   assert.match(result.stdout, /\nAgent: report this to the person and wait for their trust decision\.\n$/);
   // A person's sync lists the same package in one line, with the step that turns it on.
-  assert.match(run(dir, 'sync').stdout, /^⏳ Waiting for a person\n  - @acme\/kit: 2 scripts, 1 hook \(not trusted\)\. A person adds "@acme\/kit": true to "trust" in harnesspm\.json, then runs `npx -y @harnesspm\/cli approve`\.\n/);
+  assert.match(run(dir, 'sync').stdout, /^⏳ Waiting for a person\n  - @acme\/kit: 2 scripts, 1 hook \(not trusted\)\. A person runs `npx -y @harnesspm\/cli approve` in their own terminal, which asks whether to trust it, or adds "@acme\/kit": true to "trust" in harnesspm\.json\.\n/);
   // In a cloud session the person has no terminal: the setup script's install is the step, and an added harness is not.
   const cloud = runWith(dir, { CLAUDE_CODE_REMOTE: 'true' }, 'init').stdout;
   assert.match(cloud, /To turn one on, a person adds its package to "trust" in harnesspm\.json and commits it\. A Claude Code cloud session gives the person no terminal, so the environment's setup script grants this before each new session: ask them to add (`[^`]+`|the project's install) to it\. An agent never changes "trust" itself\./);

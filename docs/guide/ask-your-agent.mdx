@@ -28,7 +28,7 @@ Trust @acme/ui in harnesspm.
 ```
 
 - **Your agent** adds the package to `trust` in `harnesspm.json` and runs `npx -y @harnesspm/cli sync`.
-- **You** run `npx -y @harnesspm/cli approve` in your own terminal. Until then, new hooks, MCP servers and allow rules wait.
+- **You** run `npx -y @harnesspm/cli approve` in your own terminal. Until then, new hooks, MCP servers and allow rules wait. Without your agent, `approve` alone does it all: it asks about each package and writes your answers to `trust`.
 - **You decide** how far the trust goes: `true` follows upgrades, and `"pin"` asks again for each new version. Use `"pin"` for packages your team does not control. See [Trust and safety](./trust.md).
 
 ## Fix a rule that does not fit

@@ -103,7 +103,8 @@ export function runInput(cwd: string, env: Record<string, string>, input: string
 function cleanEnv(cwd: string, env: Record<string, string>): Record<string, string | undefined> {
   // `SHELL` decides whether hook commands start with a shell test (spec 5.2), so every machine writes the same ones.
   const clean: Record<string, string | undefined> = { ...process.env, CI: '', AI_AGENT: '', CLAUDECODE: '', DO_NOT_TRACK: '', HOME: homeOf(cwd), SHELL: '/bin/sh' };
-  for (const key of ['HARNESSPM_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_REMOTE', 'CODEX_CI', 'CODEX_TOOL_CALL_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID']) delete clean[key];
+  const agents = ['CODEX_CI', 'CODEX_TOOL_CALL_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'GEMINI_CLI', 'CURSOR_AGENT', 'CURSOR_EXTENSION_HOST_ROLE', 'ANTIGRAVITY_AGENT', 'AUGMENT_AGENT', 'OPENCODE_CLIENT'];
+  for (const key of ['HARNESSPM_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_REMOTE', ...agents]) delete clean[key];
   return { ...clean, ...env };
 }
 
@@ -111,6 +112,26 @@ function cleanEnv(cwd: string, env: Record<string, string>): Record<string, stri
 export function runNode(cwd: string, env: Record<string, string>, input: string | undefined, script: string, ...args: string[]): RunResult {
   const result = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8', env: cleanEnv(cwd, env), ...(input !== undefined ? { input } : {}) });
   return { status: result.status ?? -1, stdout: result.stdout, stderr: result.stderr };
+}
+
+/** True where `script` from util-linux can give a command a terminal: Linux with util-linux installed. */
+export const hasTerminal = process.platform === 'linux' && spawnSync('script', ['--version'], { encoding: 'utf8' }).status === 0;
+
+/**
+ * Runs the CLI in a terminal of its own, as a person's shell does, through `script` from util-linux. `input` is what the
+ * person types, ahead of the questions; without it, nobody types and stdin stays open. Line ends come back as `\n`.
+ */
+export function runInTerminal(cwd: string, env: Record<string, string>, input: string | undefined, ...args: string[]): RunResult {
+  const command = [process.execPath, CLI, ...args].map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(' ');
+  const result = spawnSync('script', ['-qec', command, '/dev/null'], {
+    cwd,
+    encoding: 'utf8',
+    env: cleanEnv(cwd, env),
+    timeout: 30_000,
+    ...(input !== undefined ? { input } : { stdio: ['ignore', 'pipe', 'pipe'] }),
+  });
+  const plain = (text: string | null): string => (text ?? '').replaceAll('\r', '');
+  return { status: result.status ?? -1, stdout: plain(result.stdout), stderr: plain(result.stderr) };
 }
 
 /** Runs a hook's command as agents do, through `sh -c`, with its JSON on stdin. `node` is the one that runs the tests. */
