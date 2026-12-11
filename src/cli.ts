@@ -40,8 +40,10 @@ Projects
   harnesspm why <ID>             where a unit comes from and how to change it
   harnesspm run <plugin>:<script> [-- args]
                                  run a script of a trusted package
-  harnesspm approve [<package>]  a person's step: write what an agent could not grant, and approve
-                                 a "pin" package's new version
+  harnesspm approve [<package> [--pin]]
+                                 a person's step, in their own terminal: trust packages (it asks about
+                                 each, or trusts <package>), write what an agent could not grant, and
+                                 approve a "pin" package's new version
   harnesspm diff [<ref>]         what changed in the harness since <ref>, or since where HEAD meets
                                  origin/HEAD: packages, units, and the text of each changed unit
   harnesspm fetch                download the harness packages in the lock, for jobs without an install
@@ -166,8 +168,9 @@ function dispatch(argvIn: string[], { add, approve, check, diff, doctor, fetch, 
       unknown([]);
       return fetch(cwd, out);
     case 'approve':
-      unknown([]);
-      return approve(cwd, args[0], out);
+      unknown(['--pin']);
+      if (args.length > 1) throw new HarnessError('Usage: harnesspm approve [<package> [--pin]]');
+      return approve(cwd, args[0], { pin: flags.has('--pin') }, out);
     case 'check':
       unknown([]);
       return check(args[0] ?? cwd, out);

@@ -91,7 +91,7 @@ test('S8 untrusted: only restrictions are written; scripts, hooks and MCP server
   const dir = app();
   const result = run(dir, 'sync');
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /⏳ Waiting for a person\n  - @acme\/kit: 3 scripts, 2 hooks, 2 MCP servers \(not trusted\)\. A person adds "@acme\/kit": true to "trust" in harnesspm\.json, then runs `npx -y @harnesspm\/cli approve`\./);
+  assert.match(result.stdout, /⏳ Waiting for a person\n  - @acme\/kit: 3 scripts, 2 hooks, 2 MCP servers \(not trusted\)\. A person runs `npx -y @harnesspm\/cli approve` in their own terminal, which asks whether to trust it, or adds "@acme\/kit": true to "trust" in harnesspm\.json\./);
   const settings = json(path.join(dir, '.claude/settings.local.json'));
   assert.deepEqual(settings, { permissions: { deny: ['Bash(git push --force *)'], ask: ['Bash(npm publish *)'] } });
   assert.match(read(dir, '.codex/rules/harnesspm.rules'), /prefix_rule\(pattern = \["git","push","--force"\], decision = "forbidden"\)/);
@@ -116,7 +116,7 @@ test('S8 untrusted: only restrictions are written; scripts, hooks and MCP server
   assert.doesNotMatch(read(dir, 'AGENTS.md'), /Script:/, 'untrusted scripts are not listed');
   const refused = run(dir, 'run', 'kit:probe');
   assert.equal(refused.status, 2);
-  assert.match(refused.stderr, /Script kit:probe of @acme\/kit is refused: not trusted\. A person adds "@acme\/kit": true to "trust"/);
+  assert.match(refused.stderr, /Script kit:probe of @acme\/kit is refused: not trusted\. A person runs `npx -y @harnesspm\/cli approve` in their own terminal, which asks whether to trust it, or adds "@acme\/kit": true to "trust"/);
 });
 
 test('S8 trusted: hooks, MCP servers, permissions and sub-agents for both agents', () => {

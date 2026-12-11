@@ -217,6 +217,6 @@ test('doctor: an untrusted package waits for a person, with the step on its line
   const result = run(dir, 'doctor');
   assert.equal(result.status, 0, result.stdout);
   const line = result.stdout.split('\n').find((l) => l.startsWith('  - @acme/kit'));
-  assert.equal(line, '  - @acme/kit: 1 script (not trusted). A person adds "@acme/kit": true to "trust" in harnesspm.json, then runs `npx -y @harnesspm/cli approve`.');
+  assert.equal(line, '  - @acme/kit: 1 script (not trusted). A person runs `npx -y @harnesspm/cli approve` in their own terminal, which asks whether to trust it, or adds "@acme/kit": true to "trust" in harnesspm.json.');
   assert.match(result.stdout, /\n⏳ Waiting for a person\n  - @acme\/kit/);
 });

@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 import { stringList } from './frontmatter.ts';
 import { parseTelemetry, type TelemetryConfig } from './telemetry.ts';
-import { HarnessError, PACKAGE_NAME, isRecord, readJsonIfExists } from './util.ts';
+import { HarnessError, PACKAGE_NAME, isRecord, readJsonIfExists, readTextIfExists, writeIfChanged } from './util.ts';
 
 export const CONFIG_FILE = 'harnesspm.json';
 export const CONFIG_SCHEMA = `https://unpkg.com/${PACKAGE_NAME}/schema/harnesspm.schema.json`;
@@ -53,6 +53,20 @@ function parseImplicit(value: unknown, warnings: string[]): Record<string, Impli
     result[name] = { skills: skills === true, ...(typeof docs === 'string' ? { docs } : {}) };
   }
   return result;
+}
+
+/**
+ * Adds packages to "trust" in harnesspm.json, for a person's `approve` (spec 6.2). Keeps the other fields, their order and
+ * the file's indent, so the pull request shows only the new entries.
+ */
+export function addTrust(projectDir: string, entries: Record<string, TrustValue>): void {
+  const file = path.join(projectDir, CONFIG_FILE);
+  const text = readTextIfExists(file) ?? '{}';
+  const raw: unknown = JSON.parse(text);
+  if (!isRecord(raw)) throw new HarnessError(`${file} must be a JSON object`);
+  raw['trust'] = { ...(isRecord(raw['trust']) ? raw['trust'] : {}), ...entries };
+  const indent = /^\{\r?\n(\s+)/.exec(text)?.[1] ?? '  ';
+  writeIfChanged(file, `${JSON.stringify(raw, null, indent)}\n`);
 }
 
 export function readConfig(projectDir: string): ProjectConfig {

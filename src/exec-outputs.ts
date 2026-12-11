@@ -29,7 +29,7 @@ export function trustOf(pkg: ResolvedPackage, res: Resolution, lock: Lock | unde
     return { trusted: false, reason: `version ${pkg.version} is not approved; approved: ${approved}`, action: `A person runs \`${NPX_ANY} approve ${pkg.name}\`.` };
   }
   // Trust is the person's decision (spec 6.2). The action says who acts, so an agent does not take it as its next step.
-  return { trusted: false, reason: 'not trusted', action: `A person adds "${pkg.name}": true to "trust" in harnesspm.json, then runs \`${NPX_ANY} approve\`.` };
+  return { trusted: false, reason: 'not trusted', action: `A person runs \`${NPX_ANY} approve\` in their own terminal, which asks whether to trust it, or adds "${pkg.name}": true to "trust" in harnesspm.json.` };
 }
 
 export interface HookEntry {

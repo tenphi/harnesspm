@@ -3,7 +3,7 @@
 **In short**
 
 - Text units (rules, docs, skills, sub-agents) need no trust. Executable units, allow rules, and the keys in skills and sub-agents that run code or skip a prompt do.
-- A project trusts a package in `harnesspm.json`. Adding a harness on top is the person trusting it. Trust never passes through `extends`.
+- A project trusts a package in `harnesspm.json`. A person's `harnesspm approve` asks about each package at their terminal and writes the answers there. Adding a harness on top is the person trusting it. Trust never passes through `extends`.
 - An agent never grants permissions through harnesspm: new allow rules, hooks and MCP servers wait for a person. The exception is what a person already reviewed: an agent's install writes what the default branch records.
 - `harnesspm.lock.json` records every unit's hash, so pull requests show what changed.
 
@@ -44,6 +44,11 @@ Consent is not trust. An implicit harness never has scripts, hooks or MCP server
 | `"pin"` | Active only in the version approved in the lock. Adding the entry approves the installed version. A new version stays off until `harnesspm approve`. For packages the team does not control. |
 | missing | Executable units stay off. `harnesspm sync` lists them as **pending** and does not fail. |
 
+A person trusts a package in one of two ways. Both write the same entry, so a pull request shows it either way.
+
+- **`harnesspm approve`, in their own terminal.** It lists each dependency whose scripts, hooks or MCP servers wait for trust, with what each tool does, and asks `Trust <package>? [y/p/N]`. `y` writes `true`, `p` writes `"pin"`, and Enter or `n` skips the package. `approve <package>` trusts one package without a question, and `--pin` makes it `"pin"`. It keeps the file's other fields, their order and its indent.
+- **An edit to `harnesspm.json`**, by the person, or by their agent when the person names the package. In a Claude Code cloud session, which gives the person no terminal, this is the way ([9.1](09-cloud.md#91-the-repositorys-harness)).
+
 Rules:
 
 1. Trust MUST NOT pass through `extends`. Trusting UI Kit does not trust Tasty.
@@ -64,6 +69,11 @@ Rules:
    - A hook whose command changes only in its prefix, such as `node` with the installed CLI file in place of npx, or the test for that file ([5.2](05-executables.md#52-hooks)), runs the same script. So does a hook that gains `paths` or `if` conditions, which only skip calls. A model run writes it too, and the notice that the hooks are off, which runs no package code, with a hook it keeps.
    - A model run also keeps the telemetry handler that the lock has. A new or changed handler is held the same way ([14.5](14-telemetry.md#145-trust)).
    - `sync` lists the entries it held back, and why the repository is not in its reviewed state, such as `harnesspm.json differs from origin/main` or `the installed packages do not match harnesspm.lock.json`. So the person knows whether a review or an install is due. `status` and `doctor` list the same entries, counted the same way, with a held telemetry handler first, under "Waiting for a person". When the repository is in its reviewed state but this machine lacks entries, they say under Outputs that a sync writes them: that is not a person's step. Outside a cloud session, they name the person's step: `approve`, in their own terminal. In a Claude Code cloud session (`CLAUDE_CODE_REMOTE=true`), the person has no terminal there, so they print the line for the environment's setup script instead ([9.1](09-cloud.md#91-the-repositorys-harness)).
+
+5. harnesspm asks a question only where nobody but a person can answer, and never waits long.
+   - It asks only when stdin and stdout are a terminal, `CI` is not `true`, no Claude Code cloud session runs it (`CLAUDE_CODE_REMOTE=true`), and no agent marks the shell. Claude Code runs its model's commands without a terminal ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#settings-hooks-permissions)). Some agents give their shell one, so harnesspm also reads the variables that agents set there: `AI_AGENT`, `CLAUDECODE`, Codex's `CODEX_CI`, `CODEX_TOOL_CALL_ID`, `CODEX_THREAD_ID` and `CODEX_SANDBOX`, `GEMINI_CLI`, `CURSOR_AGENT`, `CURSOR_EXTENSION_HOST_ROLE=agent-exec`, `ANTIGRAVITY_AGENT`, `AUGMENT_AGENT` and `OPENCODE_CLIENT` ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#other-agents)). Elsewhere it asks nothing, and the line under "Waiting for a person" names the person's step.
+   - Each question waits 60 seconds. Without an answer, harnesspm stops asking, keeps the answers it has and goes on, so an agent that runs it in a terminal of its own goes on too. When the input ends, it stops asking the same way. Ctrl+C stops it, exits `130` and changes nothing.
+   - `approve` refuses to run where any of those markers is set, also for a person's command typed into an agent: it is the person's step, in their own terminal. Like the markers of rule 4, this is advisory: it stops accidents, not a model that unsets the markers on purpose.
 
 ## 6.3 The lock
 
