@@ -86,7 +86,7 @@ npx -y @harnesspm/cli why tasty:rules/state-maps
 - **The agent's own memory.** Notes that Claude Code or Codex save by themselves stay with the agent. A person's workflow and context belong in their own added harness.
 - **Git hosting.** harnesspm does not call GitHub, GitLab or any other host. Agents use their own tools to push and open pull requests.
 - **Sandboxing.** Agents keep their own sandboxes and approval prompts.
-- **Codex Cloud, in v1.** Codex is supported on a person's computer. See [13.12](13-open-questions.md#1312-removed-in-review).
+- **Codex Cloud, in v1**, except a person's added harness through a setup repository (S25). Codex is supported on a person's computer. See [13.12](13-open-questions.md#1312-removed-in-review).
 
 ## 1.5 Terms
 
@@ -153,6 +153,7 @@ Every feature serves at least one of these. Each must take as few steps as possi
 | S22 | A repository arrives during a session, such as one the agent clones or a person attaches, and an added harness has an entry for it | `npx -y @harnesspm/cli -C <clone> sync`, then the agent reads the clone's `CLAUDE.local.md`. In a parent folder, `sync` there covers every repository right below it. Where the clone lives decides whether later sessions keep it current ([7.7](07-added.md#77-repositories-that-arrive-during-a-session)). |
 | S23 | A project uses agent material that a dependency ships without a harness, such as TanStack Router's skills or the Next.js docs | One entry per package in `implicit` in `harnesspm.json`: `"skills": true` for the skills in its root `skills/` folder, `"docs": "<path>"` for a docs folder or file in it. The report names the direct dependencies that ship skills or docs, with the entry that uses them, and `sync` names the packages whose skills a listed skill requires ([3.8](03-resolution.md#38-implicit-harnesses)). |
 | S24 | A library with its own command-line tool shares it with agents | A script with `bin`, the command's name in `package.json`, and `args` for a subcommand. No wrapper file in `harness/`, and agents run it through `harnesspm run` like any script ([5.1](05-executables.md#scripts-that-run-a-bin)). |
+| S25 | A person works in Codex Cloud with a harness of their own | A setup repository in the environment. Its `setup.sh` runs the projects' installs, then `add /workspace/<harness> --no-hook` in `/workspace`, and the environment's setup script runs it ([9.6](09-cloud.md#96-codex-cloud)). |
 
 ## 1.7 What is committed
 

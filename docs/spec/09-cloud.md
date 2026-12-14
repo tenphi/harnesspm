@@ -2,7 +2,7 @@
 
 **In short**
 
-- v1 supports **Claude Code cloud sessions**. Codex Cloud is not supported in v1 ([13.12](13-open-questions.md#1312-removed-in-review)); Codex on a person's computer is.
+- v1 supports **Claude Code cloud sessions**. In **Codex Cloud**, it supports a person's added harness, applied by a setup repository ([9.6](#96-codex-cloud)). The rest of Codex Cloud is not supported in v1 ([13.12](13-open-questions.md#1312-removed-in-review)). Codex on a person's computer is.
 - A cloud session starts from a clean clone. Team outputs appear when the project's install runs `harnesspm sync`, as on a laptop. Run the install in the setup script, by absolute path ([9.1](#91-the-repositorys-harness)): when the agent runs it, new hooks, MCP servers and allow rules stay pending outside the reviewed state ([06-trust.md](06-trust.md#62-trusting-a-package), rule 4). In a cloud session, `sync`, `status` and `doctor` print that line when they hold entries back, instead of asking for a terminal.
 - Added harnesses need one command in the container: in the setup script of the person's own environment, or asked of the agent. The hook that it installs fetches the harness's newest commits at the start of each session, so a cached snapshot never holds an old copy for long. A repository attached during the session needs `npx -y @harnesspm/cli -C <clone> sync` ([9.2](#92-adding-harnesses)).
 - Improving an added harness from the cloud needs push access to its repository. Without it, the agent shows the change in the session.
@@ -68,3 +68,23 @@ In November 2026 Claude Code cloud sessions confirmed both paths. Details are in
 
 - **Added harnesses**, in a probe: every output they use. User-level rules, skills and settings written by a setup script, `CLAUDE.local.md` and `.claude/settings.local.json` written by a `SessionStart` hook, hooks, MCP servers from the cached snapshot, and skills added during a session.
 - **The repository's harness**, in a rollout in a large Yarn 4 monorepo. The setup script's install wrote the hooks and held nothing back, and a package's edit hook ran in the first session. A setup script named by a relative path failed, and no new session started.
+
+## 9.6 Codex Cloud
+
+An added harness works in Codex Cloud when a **setup repository** applies it: a private repository of the person's that holds the environment's setup. Codex only clones it, and the environment's setup script runs it. The rest of Codex Cloud is not supported in v1 ([13.12](13-open-questions.md#1312-removed-in-review)).
+
+1. The environment lists the setup repository, the projects and the harness's repository. Codex clones each into `/workspace/<name>`.
+2. The environment's setup script is one line: `bash /workspace/<setup>/setup.sh`.
+3. `setup.sh` runs each project's install, by absolute path, then adds the harness from the parent folder:
+
+```bash
+cd /workspace && CI=false npx -y @harnesspm/cli add /workspace/<harness> --no-hook
+```
+
+- **Why a repository.** Codex can write and test an environment's setup by itself. Its model's commands carry Codex's markers, so harnesspm holds back what an agent cannot grant ([06-trust.md](06-trust.md#62-trusting-a-package), rule 4). A one-line script that the person sets runs no command of the model. The setup also stays in git, where the person reviews it and reuses it in every environment.
+- **Why `--no-hook`.** Codex runs a hook only after a person trusts it in `/hooks`, and nobody can do that in a cloud task ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#configuration-hooks-rules-mcp)). The harness's own hooks do not run either.
+- **Why `CI=false`.** With `CI=true`, harnesspm ignores added harnesses ([06-trust.md](06-trust.md#64-ci)). This keeps them if the setup runs with `CI=true`.
+- **Why `/workspace`.** A sync in the parent folder applies the harness's project entries in every repository below it ([4.10](04-outputs.md#410-sessions-that-start-in-a-parent-folder)).
+- **After a change to the harness.** The setup copies the rules' text, so a changed rule reaches tasks after the setup runs again, when the environment is published again.
+
+To check, start a new task and ask the agent to quote a rule of the harness and to list its skills, without reading files. In December 2026, a task got both ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#cloud)).

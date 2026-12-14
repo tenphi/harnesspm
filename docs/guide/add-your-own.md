@@ -191,7 +191,7 @@ I review pull requests with the checklist in my notes.
 
 ## In cloud sessions
 
-A Claude Code cloud session starts on a clean machine, without your harness. Put the `add` command into the setup script of your own environment, and each new session starts with it. [Cloud sessions](./cloud.md#your-own-harness) has the details, also for private repositories and for a repository you attach during a session.
+A Claude Code cloud session starts on a clean machine, without your harness. Put the `add` command into the setup script of your own environment, and each new session starts with it. [Cloud sessions](./cloud.md#your-own-harness) has the details, also for private repositories and for a repository you attach during a session. In Codex Cloud, a setup repository adds it: see [Codex Cloud](./cloud.md#codex-cloud).
 
 ## More
 
