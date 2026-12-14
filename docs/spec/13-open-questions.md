@@ -2,7 +2,7 @@
 
 **In short**
 
-- 13.1 to 13.9 are **decided**. They stay here as a record of why. A cloud probe settled 13.8.
+- 13.1 to 13.9 and 13.16 are **decided**. They stay here as a record of why. A cloud probe settled 13.8.
 - 13.10, 13.11 and 13.13 to 13.15 are **open**. Each names the test or signal that settles it. Part of 13.13 is decided.
 - 13.12 lists options that were removed and may come back.
 
@@ -48,6 +48,21 @@ Not needed. A cloud probe in November 2026 showed that a `.claude/settings.local
 ### 13.9 Upgrade report
 
 **Decision:** `harnesspm diff [<ref>]` ([10.1](10-cli.md#101-projects)). The diff of the block and the lock says which units changed, by hash, but not how. `diff` compares the lock at the reviewed commit with the current one and prints the text of each unit that a new version changed, from the old version's tarball. So a reviewer reads a rule's new wording, or a trusted script's new code, without opening the package. The project's own units are left to `git diff`, which shows them already.
+
+### 13.16 harnesspm as an MCP server (rejected)
+
+**Decision:** scripts stay commands that agents run with `harnesspm run` ([5.1](05-executables.md#51-scripts)). harnesspm does not serve them as tools of an MCP server of its own, and does not serve skills over MCP. A package that needs MCP, for state across many calls or a remote service, ships its own server ([5.3](05-executables.md#53-mcp-servers)).
+
+Why ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/cli-or-mcp.md)):
+
+- **One interface.** A command serves the model, hooks, CI, people and `` !`command` `` in a `SKILL.md`. An MCP tool serves only the model, so harnesspm would keep both.
+- **Fewer prompts.** Claude Code cloud sessions approve shell commands by themselves, but ask before each MCP tool call.
+- **The sandbox.** Claude Code's Bash sandbox covers `harnesspm run`. Local MCP servers run outside it, with the person's full access.
+- **Ready at once.** A command works from the first call, also in a repository that arrives during a session ([7.7](07-added.md#77-repositories-that-arrive-during-a-session)). An MCP server that a setup script added did not load in the first cloud session.
+- **Skills stay files.** Claude Code supports skills over MCP only as a beta, not in cloud sessions or `claude -p`, and such skills cannot use `allowed-tools` or `` !`command` ``. A package's skills are the same for everyone who installs a version, the case Claude Code's docs give to skills in files.
+- **Tokens decide little.** Claude Code loads MCP tool definitions on demand. harnesspm already discloses tools step by step: a line in the block, then `help <package>`, then `help <plugin>:<script>` ([10.1](10-cli.md#help-for-a-package-a-rule-or-a-tool)).
+
+An MCP server would add typed inputs, a tool list that changes during a session, and agents without a shell. **Signal:** a scenario needs harnesspm's tools in an agent without a shell. **Then:** add a thin MCP adapter over `run`, with the same trust and lock checks. The command stays the main interface.
 
 ## Open
 

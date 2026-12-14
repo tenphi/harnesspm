@@ -64,6 +64,8 @@ Why a runner instead of file paths:
 - permission rules match one stable prefix in both agents;
 - hooks, MCP servers and skills use the same command, so a `SKILL.md` works on every machine.
 
+Why scripts are commands and not tools of an MCP server: [13.16](13-open-questions.md#1316-harnesspm-as-an-mcp-server-rejected).
+
 ## 5.2 Hooks
 
 Claude Code and Codex use nearly the same hook model: event → matcher → command, JSON on stdin, exit code `0` to continue and `2` to block with the reason on stderr. harnesspm's format keeps that shape.
