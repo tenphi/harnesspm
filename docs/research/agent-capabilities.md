@@ -234,7 +234,7 @@ How an agent finds docs that the block does not point it to ([spec 4.3, note 8](
 
 ### Cloud
 
-Codex Cloud is not supported in v1 ([spec 13.12](../spec/13-open-questions.md#1312-removed-in-review)). These facts stay for when it comes back.
+In Codex Cloud, v1 supports only an added harness that a setup repository applies ([spec 9.6](../spec/09-cloud.md#96-codex-cloud)). The rest is not supported ([spec 13.12](../spec/13-open-questions.md#1312-removed-in-review)). These facts stay for when it comes back.
 
 | Fact | | Source |
 | --- | --- | --- |
@@ -251,8 +251,9 @@ Codex Cloud is not supported in v1 ([spec 13.12](../spec/13-open-questions.md#13
 | In the VM, `~/.codex` holds an empty `config.toml`, an `auth.json` written at task start, and `plugins/` and `skills/` from the image. `/etc/codex` holds `config.toml` and `image-plugin-roots.json` from the image and a `network-policy.json` written at task start. The `/workspace` root holds empty `.agents`, `.codex`, `.git` and `.aws` folders created with the environment. | 🔍 | [probes/codex-cloud-probe.sh](probes/codex-cloud-probe.sh) |
 | The agent lists skills from two sources: **cloud** (plugin packages, `skill://plugin_connector_…`) and **executor** (the task's VM). In an environment with two repositories, where the task started in `/workspace`, the executor list was empty, although one repository commits skills in a real `.agents/skills` folder. | 🔍 | [probes/codex-live-probe.md](probes/codex-live-probe.md) |
 | Files written during a task do not reach the agent, in that turn or the next: skills in each repository's `.agents/skills` (a real folder and a symlink), in `/workspace/.agents/skills` and in `~/.agents/skills`; `developer_instructions` in each `.codex/config.toml`, including the workspace root's; and `~/.codex/AGENTS.md`. The agent can write all of them. | 🔍 | [probes/codex-live-probe.md](probes/codex-live-probe.md) |
-| Whether the executor lists skills, or the agent reads `.codex/config.toml`, when they already exist at task start, prepared by the setup: in `/workspace/.agents/skills`, `/workspace/.codex`, or a repository the task starts in. Whether the environment's start skill reaches the agent. | ❓ | — |
-| `~/.codex/AGENTS.md`, `~/.codex/config.toml` and `~/.agents/skills` in the VM are probably not read, because the agent runs outside the VM. Hooks need a managed source in the cloud, because nobody can trust them in `/hooks`. | ❓ | — |
+| An environment listed a setup repository, a project repository and the person's harness repository, each in `/workspace/<name>`. Its setup script was one line that ran the setup repository's script: each project's install by absolute path, then `cd /workspace && CI=false npx -y @harnesspm/cli add /workspace/<harness> --no-hook` (harnesspm 0.22.1). No command of Codex's model ran the setup. In a new task, without reading files, the agent quoted the harness's always-on rules and listed its skills. The earlier tries that never got a setup's files to a task were set up differently; which difference matters is not confirmed. | 🔍 | Person's test, Dec 2026 |
+| Which file the setup wrote carried those rules and skills: `~/.codex/AGENTS.md` and `~/.agents/skills` in the VM, or the outputs in `/workspace` and in the repositories below it. Whether the executor lists a repository's own skills, or the agent reads `.codex/config.toml`, when the setup prepared them. Whether the environment's start skill reaches the agent. | ❓ | — |
+| Hooks need a managed source in the cloud, because nobody can trust them in `/hooks`. | ❓ | — |
 
 ## Other agents
 

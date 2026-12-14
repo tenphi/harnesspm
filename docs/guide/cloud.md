@@ -1,12 +1,12 @@
 ---
-description: Use the repository's harness and your own added harness in Claude Code cloud sessions.
+description: Use the repository's harness and your own added harness in Claude Code cloud sessions, and your own harness in Codex Cloud.
 ---
 
 # Cloud sessions
 
 **In short**
 
-- Claude Code cloud sessions are supported. Codex Cloud is not supported yet; Codex on your computer is.
+- Claude Code cloud sessions are supported. In Codex Cloud, your own harness works through a setup repository ([below](#codex-cloud)); the rest of Codex Cloud is not supported yet. Codex on your computer is.
 - The repository's harness appears when the project's install runs `harnesspm sync`. Run the install in the environment's setup script, by absolute path: `cd /home/user/<repo> && npm ci`.
 - A failing setup script stops every new session of the environment. Keep optional steps from failing it.
 - Add your own harness with one command in the setup script of your own environment, or ask the agent to run it. A repository attached during a session needs one more command: `npx -y @harnesspm/cli -C /home/user/<repo> sync`.
@@ -79,6 +79,35 @@ npx -y @harnesspm/cli -C /home/user/<repo> sync
 - The entry's hooks and MCP servers wait, because an agent cannot grant itself permissions. They work in later sessions where the repository is selected, through the setup script and the hook.
 
 The same applies when the agent clones a repository itself. [Add your own harness](./add-your-own.md#when-a-repository-arrives-later) has every layout.
+
+## Codex Cloud
+
+Your own harness works in Codex Cloud through a **setup repository**: a private repository of yours that holds the environment's setup. Codex only clones it, and the environment runs its script.
+
+1. Create the repository, such as `codex-setup`, with a `setup.sh`:
+
+   ```bash
+   #!/usr/bin/env bash
+   set -euo pipefail
+   (cd /workspace/<repo> && npm ci)
+   cd /workspace && CI=false npx -y @harnesspm/cli add /workspace/<harness> --no-hook
+   ```
+
+2. Add `codex-setup`, your projects and your harness's repository to the environment. Codex clones each into `/workspace/<name>`.
+3. Set the environment's setup script to one line, and publish the environment:
+
+   ```bash
+   bash /workspace/codex-setup/setup.sh
+   ```
+
+To check, start a new task and ask the agent to quote a rule of your harness and to list its skills, without reading files.
+
+- Write the setup yourself. When Codex writes and tests it, its agent runs the commands, and an agent cannot grant itself permissions.
+- `--no-hook`: Codex runs a hook only after you trust it in `/hooks`, and nobody can do that in a cloud task. Your harness's own hooks do not run there either.
+- `CI=false` keeps your harness if the setup runs with `CI=true`, where harnesspm ignores added harnesses.
+- The setup copies your rules. After you change one, publish the environment again.
+
+[Codex Cloud](https://github.com/tenphi/harnesspm/blob/main/docs/spec/09-cloud.md#96-codex-cloud) in the specification says why each step is there.
 
 ## Private sources
 
