@@ -29,7 +29,7 @@
 | Always-on and file-scoped rules | None. Each agent has its own format | Markdown rules with `paths` and `description` frontmatter |
 | Hooks | Agent Plugins [PR #89](https://github.com/agentplugins/agent-plugins-spec/pull/89) proposes portable hooks for 1.1. It is open, and one reviewer objects to putting hook execution in the core spec | Hooks in the shape Claude Code and Codex share |
 | Sub-agents | None. Claude Code uses Markdown files, Codex uses TOML files | One Markdown file with portable `name`, `description` and body, plus per-agent keys, converted for each agent |
-| Scripts for agents | Agent Skills allows `scripts/` inside a skill, with no runner or permission model | Named scripts, one runner, generated permissions |
+| Scripts for agents | Agent Skills allows `scripts/` inside a skill, with no runner or permission model | Named scripts, one runner, generated permissions. A script can run a command from npm's `bin` field, so a package's command-line tool needs no copy in `harness/` ([5.1](05-executables.md#scripts-that-run-a-bin)) |
 | Overrides across packages | None | `exclude` and `replace` by unit ID, and `patch` by Markdown section |
 | Harnesses added on top of a repository | None | Added harnesses with two scopes, improved under their owner's rules |
 | Events about how agents use a harness | None. [OpenTelemetry](https://opentelemetry.io/) defines how to send telemetry, not what a harness event is | Small JSON events sent to the project's own handler, which can forward them to OpenTelemetry ([14](14-telemetry.md)) |

@@ -112,6 +112,7 @@ npx -y @harnesspm/cli why tasty:rules/state-maps
 | **Install hook** | The command that `init` adds to the project's `postinstall` or `prepare` script. It runs `harnesspm sync` on every full install, and skips it when harnesspm is not installed. |
 | **Lock** | `harnesspm.lock.json`: the committed record of harness packages and unit hashes. |
 | **Executable unit** | A script, hook, MCP server or allow permission. Needs trust. |
+| **Bin** | A command that a package lists in the `bin` field of its `package.json`, which package managers link into `node_modules/.bin`. A script can run its package's own bin instead of a file in `harness/` ([5.1](05-executables.md#scripts-that-run-a-bin)). |
 | **Trust** | A project's consent, in `harnesspm.json`, for a package's executable units to run. |
 | **Pending** | An executable unit that harnesspm does not write yet: its package is not trusted, a `"pin"` package has a new version, or the agent's model started the run outside the reviewed state. |
 | **Reviewed state** | The repository's trust inputs as the remote default branch has them, with the lock that the install reproduces. A run by the agent's model may write what it records. |
@@ -151,6 +152,7 @@ Every feature serves at least one of these. Each must take as few steps as possi
 | S21 | An agent looks for a dependency's docs with its search tool, not through the block | Nothing: `init` adds one `/.harnesspm/` line to `.gitignore`, so formatters skip the copies. `sync` and `fetch` copy every dependency's docs into `.harnesspm/docs/`, and a `.rgignore` that git ignores lets search tools in. |
 | S22 | A repository arrives during a session, such as one the agent clones or a person attaches, and an added harness has an entry for it | `npx -y @harnesspm/cli -C <clone> sync`, then the agent reads the clone's `CLAUDE.local.md`. In a parent folder, `sync` there covers every repository right below it. Where the clone lives decides whether later sessions keep it current ([7.7](07-added.md#77-repositories-that-arrive-during-a-session)). |
 | S23 | A project uses agent material that a dependency ships without a harness, such as TanStack Router's skills or the Next.js docs | One entry per package in `implicit` in `harnesspm.json`: `"skills": true` for the skills in its root `skills/` folder, `"docs": "<path>"` for a docs folder or file in it. The report names the direct dependencies that ship skills or docs, with the entry that uses them, and `sync` names the packages whose skills a listed skill requires ([3.8](03-resolution.md#38-implicit-harnesses)). |
+| S24 | A library with its own command-line tool shares it with agents | A script with `bin`, the command's name in `package.json`, and `args` for a subcommand. No wrapper file in `harness/`, and agents run it through `harnesspm run` like any script ([5.1](05-executables.md#scripts-that-run-a-bin)). |
 
 ## 1.7 What is committed
 

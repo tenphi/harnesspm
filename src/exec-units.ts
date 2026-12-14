@@ -2,14 +2,24 @@
 import * as path from 'node:path';
 import { parseFrontmatter } from './frontmatter.ts';
 import { patternProblem, TOOL_EVENTS } from './hook-filter.ts';
-import { NS, type HarnessPackage } from './manifest.ts';
+import { binTarget, NS, type HarnessPackage } from './manifest.ts';
 import { isFile, isRecord, listDir, readJson, readText } from './util.ts';
 
 export interface ScriptUnit {
   kind: 'scripts';
   id: string;
   name: string;
+  /**
+   * The file that runs: the script's `file`, or the file that its `bin` points to (spec 5.1). For a `bin` that cannot
+   * be resolved, the package.json that should name it.
+   */
   file: string;
+  /** A command in `bin` of the package's own package.json, for a script that runs it. */
+  bin?: string;
+  /** Arguments that go before the caller's, for a `bin` script. */
+  args?: string[];
+  /** Why a `bin` script cannot run: package.json has no such command, or it points outside the package. */
+  binProblem?: string;
   description?: string;
   usage?: string;
   answers?: number[];
@@ -89,17 +99,24 @@ function commandLists(value: unknown, field: string, problems: string[]): string
 export function discoverExecUnits(pkg: HarnessPackage, problems: string[]): ExecUnits {
   // An implicit harness never runs anything: a package root's own mcp.json or hooks are not read (spec 3.8, rule 3).
   if (pkg.implicit) return { scripts: [], hooks: [], mcp: [], agents: [] };
-  const scripts: ScriptUnit[] = Object.entries(pkg.ext.scripts).map(([name, def]) => ({
-    kind: 'scripts',
-    id: `${pkg.plugin}:scripts/${name}`,
-    name,
-    file: path.resolve(pkg.harnessDir, def.file),
-    ...(def.description !== undefined ? { description: def.description } : {}),
-    ...(def.usage !== undefined ? { usage: def.usage } : {}),
-    ...(def.answers !== undefined ? { answers: def.answers } : {}),
-    allow: def.allow === true,
-    pkg,
-  }));
+  const scripts: ScriptUnit[] = Object.entries(pkg.ext.scripts).map(([name, def]) => {
+    const unit: ScriptUnit = {
+      kind: 'scripts',
+      id: `${pkg.plugin}:scripts/${name}`,
+      name,
+      file: def.bin === undefined ? path.resolve(pkg.harnessDir, def.file) : path.join(pkg.dir, 'package.json'),
+      ...(def.description !== undefined ? { description: def.description } : {}),
+      ...(def.usage !== undefined ? { usage: def.usage } : {}),
+      ...(def.answers !== undefined ? { answers: def.answers } : {}),
+      allow: def.allow === true,
+      pkg,
+    };
+    if (def.bin === undefined) return unit;
+    // Every other field works as for a file script. The runner reports a bin that cannot run, after the trust check.
+    const target = binTarget(pkg.dir, def.bin);
+    if ('problem' in target) problems.push(`script "${name}": ${target.problem}`);
+    return { ...unit, ...('file' in target ? { file: target.file } : { binProblem: target.problem }), bin: def.bin, ...(def.args !== undefined ? { args: def.args } : {}) };
+  });
 
   const hooks: HookUnit[] = [];
   const hooksFile = path.join(pkg.harnessDir, NS, 'hooks.json');

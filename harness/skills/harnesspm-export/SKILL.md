@@ -22,8 +22,10 @@ Share what the package's **users** need. Keep contributor-only instructions (rel
 | Background to read when needed | Docs, or a rule with `description` only | in `plugin.json`, set `"extensions": { "dev.harnesspm": { "docs": "../docs" } }`: the path of the docs folder, relative to `harness/` |
 | A multi-step workflow | Skill, named `<plugin name>-<name>` | `npx -y @harnesspm/cli new skill <name>` |
 | A specialist the agent can delegate to | Sub-agent, written for Claude Code and Codex | `npx -y @harnesspm/cli new agent <name>` |
-| A tool to run | Script | `npx -y @harnesspm/cli new script <name>` |
+| A tool to run | Script | `npx -y @harnesspm/cli new script <name>`. When the package already has a command-line tool in `bin` of `package.json`, point the script at it instead: see below |
 | Something that runs on an agent event | Hook that runs a script | `npx -y @harnesspm/cli new hook <name>` |
+
+A package that already ships a command-line tool in `bin` shares it without copying code into `harness/`. In `plugin.json`, write the script with `bin`, the command's name in `package.json`, and `args` for a subcommand, next to the usual fields: `"inspect": { "bin": "<command>", "args": ["inspect"], "description": "…", "usage": "<component> [--json]" }`. Agents run it with `npx -y @harnesspm/cli run <plugin>:inspect -- <args>`, which runs `<command> inspect <args>`. A `bin` that is one string is named after the package, without its scope. When the bin's file is a build output, `check` warns until it is built.
 
 Write each skill's `description` as what it does, then "Use when …" with the situations and words people use. Agents pick skills by that text, but not every time: when a skill must run in a situation, also add an always-on rule that names it.
 

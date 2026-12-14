@@ -10,7 +10,7 @@ import { hookPayload } from './hook-filter.ts';
 import { readLock } from './lock.ts';
 import type { Resolution, ResolvedPackage } from './resolve.ts';
 import { commandCaller, outsideField, readIndex, readTelemetryState, runOutcome, sendEvent, type EventType } from './telemetry.ts';
-import { HarnessError, NPX_ANY, agentOf, ensureDir, isFile } from './util.ts';
+import { HarnessError, NPX_ANY, agentOf, ensureDir, isFile, relPosix } from './util.ts';
 
 /** Thrown when the runner refuses a script. The CLI exits with code 2 (spec 10.4), and a hook goes on (spec 5.1). */
 export class Refused extends HarnessError {
@@ -68,9 +68,37 @@ function unitEvent(res: Resolution, type: EventType, unit: { id: string; pkg: Re
   sendEvent(readTelemetryState(res.projectDir), ctx, { type, ...commandCaller(agent), unit: unit.id, package: unit.pkg.name, version: unit.pkg.version, ...outsideField(res.projectDir), ...extra });
 }
 
+/**
+ * Whether a file's first line is a `#!` line that starts Node.js, such as `#!/usr/bin/env node`. A package manager can
+ * drop the executable bit, as Yarn 4 does on an upgrade in place, and `node <file>` runs the file whatever its mode.
+ */
+function nodeShebang(file: string): boolean {
+  let head = '';
+  try {
+    const fd = fs.openSync(file, 'r');
+    try {
+      const buffer = Buffer.alloc(256);
+      head = buffer.toString('utf8', 0, fs.readSync(fd, buffer, 0, buffer.length, 0));
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+  const line = /^#!([^\r\n]*)/.exec(head)?.[1];
+  if (line === undefined) return false;
+  const words = line.trim().split(/\s+/);
+  let program = path.basename(words[0] ?? '');
+  // `#!/usr/bin/env node`, `#!/usr/bin/env -S node --flag`: the first word after env's options and variables.
+  if (program === 'env') program = path.basename(words.slice(1).find((word) => !word.startsWith('-') && !word.includes('=')) ?? '');
+  return program === 'node';
+}
+
+/** How a script's file starts (spec 5.1, step 3). */
 function interpreter(file: string): [string, string[]] {
   if (/\.(m|c)?js$/.test(file)) return [process.execPath, [file]];
   if (file.endsWith('.sh')) return ['sh', [file]];
+  if (nodeShebang(file)) return [process.execPath, [file]];
   return [file, []];
 }
 
@@ -103,13 +131,20 @@ export function runScript(res: Resolution, ref: string, args: string[], agent: s
     if (error instanceof Refused) unitEvent(res, 'run', script, agent, { outcome: 'refused' });
     throw error;
   }
-  if (!isFile(script.file)) throw new HarnessError(`Script ${ref}: ${script.file} does not exist`);
+  if (script.binProblem !== undefined) throw new HarnessError(`Script ${ref} of ${script.pkg.name} cannot run: ${script.binProblem}`);
+  if (!isFile(script.file)) {
+    if (script.bin === undefined) throw new HarnessError(`Script ${ref}: ${script.file} does not exist`);
+    // npm packs every bin file, so only a build that has not run yet, or a broken install, leaves it out.
+    const fix = script.pkg.layer === 'project' ? 'Build the package, then run the script again.' : "Its install looks incomplete: reinstall the project's dependencies.";
+    throw new HarnessError(`Script ${ref} runs the bin "${script.bin}" of ${script.pkg.name}, which points to ${relPosix(script.pkg.dir, script.file)} in its package.json, and that file does not exist. ${fix}`);
+  }
   const [command, prefix] = interpreter(script.file);
   const started = Date.now();
   // The script runs in the caller's folder, so file arguments stay valid, also with -C (spec 10.1); a hook from a parent
   // folder runs in its project (spec 4.10). stdout streams as it is. stderr passes through too, and its tail shows
   // whether a dependency was missing.
-  const child = spawn(command, [...prefix, ...args], {
+  // A bin script's own arguments come first, as in `glaze inspect --theme x` (spec 5.1).
+  const child = spawn(command, [...prefix, ...(script.args ?? []), ...args], {
     stdio: [context.input !== undefined ? 'pipe' : 'inherit', 'inherit', 'pipe'],
     cwd: context.cwd ?? process.cwd(),
     env: environment(script.pkg, res, agent),

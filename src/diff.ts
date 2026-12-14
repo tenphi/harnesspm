@@ -69,7 +69,8 @@ function unitFiles(pkg: HarnessPackage): Map<string, string[]> {
     files.set(id, file !== undefined ? [file] : walk(dir).filter((f) => /\.mdx?$/.test(f) || path.basename(f) === 'llms.txt'));
   }
   const exec = discoverExecUnits(pkg, []);
-  for (const script of exec.scripts) files.set(script.id, isFile(script.file) ? [script.file] : []);
+  // A bin script shows the file its bin points to.
+  for (const script of exec.scripts) files.set(script.id, script.binProblem === undefined && isFile(script.file) ? [script.file] : []);
   for (const hook of exec.hooks) files.set(hook.id, [path.join(pkg.harnessDir, NS, 'hooks.json')]);
   for (const server of exec.mcp) files.set(server.id, [path.join(pkg.harnessDir, 'mcp.json')]);
   if (exec.permissions) files.set(exec.permissions.id, [path.join(pkg.harnessDir, NS, 'permissions.json')]);

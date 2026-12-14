@@ -101,6 +101,24 @@ test('a workspace that another workspace depends on is the project\'s own code, 
   assert.equal(run(dir, 'run', 'ui:tokens').stdout.trim(), 'tokens');
 });
 
+test("a workspace's bin script is the project's own code: its build leaves the lock as it is, also where another workspace depends on it", () => {
+  const dir = mono();
+  writeFiles(dir, {
+    'packages/ui/package.json': JSON.stringify({ name: '@acme/ui', version: '0.1.0', bin: { ui: 'dist/cli.js' }, dependencies: { '@acme/lint': '1' } }),
+    'packages/ui/harness/plugin.json': JSON.stringify({ $schema: PLUGIN_SCHEMA, name: 'ui', extensions: { 'dev.harnesspm': { scripts: { tokens: { bin: 'ui', args: ['tokens'], description: 'List tokens', usage: '' } } } } }),
+    '.gitignore': 'node_modules/\n/packages/ui/dist/\n',
+  });
+  assert.equal(run(dir, 'sync').status, 0);
+  const lock = read(dir, 'harnesspm.lock.json');
+  assert.deepEqual(JSON.parse(lock).packages['@acme/ui'], { plugin: 'ui', project: true });
+  writeFiles(dir, { 'packages/ui/dist/cli.js': 'console.log(process.argv.slice(2).join(" "));\n' });
+  assert.equal(run(dir, 'sync', '--check').status, 0, 'the build changes nothing committed');
+  assert.equal(run(dir, 'run', 'ui:tokens', '--', '--json').stdout.trim(), 'tokens --json');
+  writeFiles(dir, { 'packages/ui/dist/cli.js': 'console.log("rebuilt");\n' });
+  assert.equal(run(dir, 'sync', '--check').status, 0);
+  assert.equal(read(dir, 'harnesspm.lock.json'), lock);
+});
+
 test('workspace rules use only their own patches and replacements, while skills keep the shared original', () => {
   const dir = project({}, { workspaces: ['packages/*'] });
   const ui = path.join(dir, 'packages/ui');

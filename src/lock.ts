@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parse } from 'yaml';
-import { rulesById, type FinalRule, type Resolution } from './resolve.ts';
+import { rulesById, type FinalRule, type FinalScript, type Resolution } from './resolve.ts';
 import type { Send } from './telemetry.ts';
 import { gitKeeps, hash, isFile, isRecord, readJsonIfExists, readText, readTextIfExists, relPosix } from './util.ts';
 
@@ -184,6 +184,19 @@ function patchHashes(variants: FinalRule[]): Lock['patches'][string] {
   ]));
 }
 
+/**
+ * A file script's hash is its text. A bin script's covers the bin, the file it points to, from the package root, and its
+ * `args`, and for a dependency also that file's text (spec 6.3). The project's own bin is often a build output that git
+ * ignores, such as `dist/cli.js`, so its text would change the lock at every build; git and the project's own review cover it.
+ */
+function scriptHash(script: FinalScript): string {
+  if (script.bin === undefined) return isFile(script.file) ? hash(readText(script.file)) : 'missing';
+  const resolved = script.binProblem === undefined;
+  const target = resolved ? relPosix(script.pkg.dir, script.file) : null;
+  const text = resolved && script.pkg.layer !== 'project' && isFile(script.file) ? [readText(script.file)] : [];
+  return hash(JSON.stringify(['bin', script.bin, target, script.args ?? [], ...text]));
+}
+
 /** `telemetry` is the handler to record: harnesspm.json's for a person's sync, the previous one for a model run (spec 14.5). */
 export function buildLock(res: Resolution, previous: Lock | undefined, telemetry?: Send): Lock {
   const packages: Record<string, LockPackage> = {};
@@ -209,7 +222,7 @@ export function buildLock(res: Resolution, previous: Lock | undefined, telemetry
   }
   for (const skill of res.skills) units[skill.id] = { kind: 'skills', hash: hashDir(skill.dir) };
   for (const docs of res.docs) units[docs.id] = { kind: 'docs', hash: docsHash(docs.dir, docs.file) };
-  for (const script of res.scripts) units[script.id] = { kind: 'scripts', hash: isFile(script.file) ? hash(readText(script.file)) : 'missing' };
+  for (const script of res.scripts) units[script.id] = { kind: 'scripts', hash: scriptHash(script) };
   for (const hook of res.hooks) units[hook.id] = { kind: 'hooks', hash: hash(JSON.stringify([hook.event, hook.matchers, hook.run, hook.timeout ?? null])) };
   for (const server of res.mcp) units[server.id] = { kind: 'mcp', hash: hash(JSON.stringify(server.config)) };
   for (const perms of res.permissions) units[perms.id] = { kind: 'permissions', hash: hash(JSON.stringify([perms.deny, perms.ask])) };

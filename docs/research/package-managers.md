@@ -111,6 +111,17 @@ A hook that runs `node_modules/.bin/harnesspm` needs `dist/cli.js` to be executa
 
 Yarn 4 writes the package's files with the tarball's modes on an upgrade in place, and skips its chmod because the `.bin` link already points at the same path. So the build makes `dist/cli.js` executable, and hooks and MCP servers start it with `node`. Observed Nov 2026 ([#30](https://github.com/tenphi/harnesspm/issues/30)).
 
+## A package's own command
+
+A script can run a command from its package's `bin` ([spec 5.1](../spec/05-executables.md#scripts-that-run-a-bin)).
+
+| Fact | | Source |
+| --- | --- | --- |
+| `bin` maps command names to files. A string instead of a map is one command named after the package. | ✅ | [npm docs: bin](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#bin) |
+| For a scoped package, the string form's command is the name without the scope: `{"name": "@acme/glaze", "bin": "bin/glaze"}` installed `node_modules/.bin/glaze`, and `package-lock.json` recorded `"bin": {"glaze": "bin/glaze"}`. The npm docs do not say this. | 🔍 | npm 10.9.9, a local tarball, Dec 2026 |
+| npm always packs the files that `bin` names, whatever `files` says. So a bin file that a build writes ships, also when git ignores it. | ✅ | [npm docs: files](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#files) |
+| A bin file can lose its executable bit: Yarn 4 on an upgrade in place ([above](#the-cli-files-mode)). So `run` starts a file whose `#!` line names `node` with Node.js. | 🔍 | [#30](https://github.com/tenphi/harnesspm/issues/30) |
+
 ## Package name
 
 - 🔍 npm refused the first publish of the bare name `harnesspm` with `E403 You do not have permission to publish "harnesspm"`, from an account that was logged in. The registry had no package by that name and none by `harness-pm`, `harness_pm` or `harness.pm` (all 404, Nov 2026), so npm most likely holds the name.
