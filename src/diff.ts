@@ -69,7 +69,8 @@ function unitFiles(pkg: HarnessPackage): Map<string, string[]> {
     files.set(id, file !== undefined ? [file] : walk(dir).filter((f) => /\.mdx?$/.test(f) || path.basename(f) === 'llms.txt'));
   }
   const exec = discoverExecUnits(pkg, []);
-  for (const script of exec.scripts) files.set(script.id, isFile(script.file) ? [script.file] : []);
+  // A bin script shows the file its bin points to.
+  for (const script of exec.scripts) files.set(script.id, script.binProblem === undefined && isFile(script.file) ? [script.file] : []);
   for (const hook of exec.hooks) files.set(hook.id, [path.join(pkg.harnessDir, NS, 'hooks.json')]);
   for (const server of exec.mcp) files.set(server.id, [path.join(pkg.harnessDir, 'mcp.json')]);
   if (exec.permissions) files.set(exec.permissions.id, [path.join(pkg.harnessDir, NS, 'permissions.json')]);
@@ -179,6 +180,7 @@ export function diffHarness(projectDir: string, ref: string | undefined): DiffRe
   /** Units to show as text, by package name. */
   const toShow = new Map<string, string[]>();
   const projectChanged: string[] = [];
+  let projectScripts = false;
   const codeChanged = new Map<string, string[]>();
   for (const id of ids) {
     const was = oldUnits[id];
@@ -193,6 +195,8 @@ export function diffHarness(projectDir: string, ref: string | undefined): DiffRe
     else if (oldEntry?.project || newEntry?.project) {
       where = ' (this project)';
       projectChanged.push(id);
+      // A script that runs a bin changes with package.json too.
+      if ((now ?? was)!.kind === 'scripts') projectScripts = true;
     } else if (oldEntry && newEntry && oldEntry.version === newEntry.version) where = ` (${name} ${newEntry.version}, the same version: this project's files changed it)`;
     else if (oldEntry && newEntry) {
       where = ` (${name} ${oldEntry.version} → ${newEntry.version})`;
@@ -207,7 +211,7 @@ export function diffHarness(projectDir: string, ref: string | undefined): DiffRe
   if (packageLines.length > 0) lines.push('📦 Packages', ...packageLines, '');
   if (unitLines.length > 0) lines.push('🧩 Units', ...unitLines, '');
   if (projectChanged.length > 0) {
-    const folders = ['harness', 'harnesspm/patches', CONFIG_FILE].filter((rel) => fs.existsSync(path.join(projectDir, rel)));
+    const folders = ['harness', 'harnesspm/patches', CONFIG_FILE, ...(projectScripts ? ['package.json'] : [])].filter((rel) => fs.existsSync(path.join(projectDir, rel)));
     lines.push(`📝 This project's own units: \`git diff ${short} -- ${folders.join(' ')}\``, '');
   }
 

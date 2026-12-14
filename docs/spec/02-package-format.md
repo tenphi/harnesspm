@@ -110,7 +110,7 @@ Unknown fields inside the extension MUST make `harnesspm check` fail, so typos d
 | Skill | `skills/<name>/SKILL.md` | [Agent Skills](https://agentskills.io/specification) | The agent loads it when relevant or when asked. |
 | Sub-agent | `<ns>/agents/*.md` | Markdown: `name` and `description` frontmatter, instructions in the body. See [2.6](#26-sub-agents). | The agent starts it. |
 | Doc | The folder named in `docs` | Markdown | Listed in an index. The agent reads a page when needed. |
-| Script | Named in `scripts` | Any executable file | Run through `harnesspm run`. |
+| Script | Named in `scripts` | Any executable file in `harness/`, or the package's own [bin](01-overview.md#15-terms) | Run through `harnesspm run`. |
 | Hook | `<ns>/hooks.json` | See [05-executables.md](05-executables.md#52-hooks) | The agent runs it on an event. |
 | MCP server | `mcp.json` | Agent Plugins MCP configuration | The agent starts it. |
 | Permission | `<ns>/permissions.json`, and `allow` on scripts | See [05-executables.md](05-executables.md#54-permissions) | The agent applies it. |
@@ -244,12 +244,18 @@ Commands name scripts and MCP servers in a short form, `<plugin name>:<name>`: `
 - `plugin.json` or `mcp.json` breaks the Agent Plugins schema;
 - a skill breaks the Agent Skills format;
 - a harnesspm extension field is unknown or has the wrong type;
+- a script has both or neither of `file` and `bin`, its `bin` is not a command in `package.json`, or the bin's file is missing and git does not ignore it ([5.1](05-executables.md#scripts-that-run-a-bin));
 - a path points outside the package, or at a file the npm tarball would not include;
 - a link in a rule, skill or doc points at a file that will not be published;
 - a docs page in a generated index ([2.7](#27-docs)) has invalid frontmatter;
 - a rule or skill of a [project entry](07-added.md#72-example) breaks these rules, or the entry's `plugin.json` has another `name` than the harness, which `sync` refuses too.
 
-`check` also warns, without failing, about files that look like secrets, skill names without the plugin name ([2.9](#29-naming-rules)), and tools without a `usage`: a script with a `description` that does not say which arguments it takes ([5.1](05-executables.md#51-scripts)).
+`check` also warns, without failing, about:
+
+- files that look like secrets;
+- skill names without the plugin name ([2.9](#29-naming-rules));
+- tools without a `usage`: a script with a `description` that does not say which arguments it takes ([5.1](05-executables.md#51-scripts));
+- a script's `bin` whose file does not exist yet and git ignores, such as a build output in a source checkout ([5.1](05-executables.md#scripts-that-run-a-bin)).
 
 `check` reads each entry folder once, also when several remotes map to it, and prints its always-on size next to the harness's: in its repository, the entry's always-on rules add to the harness's.
 

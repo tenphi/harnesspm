@@ -1113,7 +1113,14 @@ export function why(cwd: string, id: string, out: Output): number {
       for (const p of rule.patches) row('patch', `${p.patch} (from ${p.by})`);
     }
   } else {
-    row('source', rel(skill ? path.join(skill.dir, 'SKILL.md') : docs ? (docs.file ?? docs.dir) : execSource(exec!)));
+    const source = rel(skill ? path.join(skill.dir, 'SKILL.md') : docs ? (docs.file ?? docs.dir) : execSource(exec!));
+    // The project's own bin is often a build output: an edit there is lost at the next build.
+    const built = exec?.kind === 'scripts' && exec.bin !== undefined && exec.binProblem === undefined && pkg.layer === 'project' && typeof gitIgnoreSource(pkg.dir, relPosix(pkg.dir, exec.file)) === 'string';
+    row('source', built ? `${source} (a build output that git ignores: change the code it is built from)` : source);
+  }
+  // The source of a bin script is the file its bin points to, which can be a build output: the bin line says where it comes from.
+  if (exec?.kind === 'scripts' && exec.bin !== undefined) {
+    row('bin', `${exec.bin} in ${rel(path.join(pkg.dir, 'package.json'))}${exec.args !== undefined ? `, with ${exec.args.map(shellWord).join(' ')} first` : ''}${exec.binProblem !== undefined ? `. It cannot run: ${exec.binProblem}` : ''}`);
   }
   // An entry's script runs only in its repository.
   if (exec?.kind === 'scripts' && !elsewhere) row('run', `${toolCommand(res.projectDir)} run ${pkg.plugin}:${exec.name}`);
@@ -1449,6 +1456,14 @@ function packageHelp(view: HelpView, pkg: ResolvedPackage): string {
   return parts.join('\n\n');
 }
 
+/** What a `bin` script runs, such as "Runs the package's bin `glaze` (dist/cli.js) with `inspect`." (spec 10.1). */
+function binLine(script: FinalScript): string | undefined {
+  if (script.bin === undefined) return undefined;
+  if (script.binProblem !== undefined) return `Runs the package's bin \`${script.bin}\`, but it cannot run: ${script.binProblem.replace(/\.$/, '')}.`;
+  const args = script.args !== undefined ? ` with \`${script.args.map(shellWord).join(' ')}\`` : '';
+  return `Runs the package's bin \`${script.bin}\` (${relPosix(script.pkg.dir, script.file)})${args}.`;
+}
+
 /** One tool: its description, usage and the command that runs it. It never runs the script (spec 10.1, `help <tool>`). */
 function scriptHelp(view: HelpView, script: FinalScript): string {
   const ref = `${script.pkg.plugin}:${script.name}`;
@@ -1456,6 +1471,8 @@ function scriptHelp(view: HelpView, script: FinalScript): string {
   if (script.description !== undefined) lines.push('', script.description);
   else lines.push('', 'No description: hooks and MCP servers use it, agents do not run it themselves.');
   lines.push('');
+  const bin = binLine(script);
+  if (bin !== undefined) lines.push(bin);
   // A one-line usage is part of the run command below; a longer one prints here, and the command ends in `[args]`.
   if (script.usage === undefined) lines.push(`Usage: none declared. Its package can add "usage" next to "description" in its manifest. harnesspm does not run the script to ask.`);
   else if (script.usage.includes('\n')) lines.push(`Usage: ${script.usage.split('\n').join('\n       ')}`);

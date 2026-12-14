@@ -2,14 +2,14 @@
 
 **In short**
 
-- A package declares **scripts**. Agents run them through one command: `npx -y @harnesspm/cli run <plugin>:<script>`, with `-C <dir>` from outside the project. Hooks use the same `run`. MCP servers start through `harnesspm mcp <plugin>:<server>`.
+- A package declares **scripts**: a file in `harness/`, or its own [bin](01-overview.md#15-terms). Agents run them through one command: `npx -y @harnesspm/cli run <plugin>:<script>`, with `-C <dir>` from outside the project. Hooks use the same `run`. MCP servers start through `harnesspm mcp <plugin>:<server>`.
 - Hooks and MCP servers are written once and translated for each agent.
 - A package can allow only its own scripts. It can always restrict (deny, ask).
 - Nothing executable runs unless the project trusts the package ([06-trust.md](06-trust.md)).
 
 ## 5.1 Scripts
 
-A script is a file a package ships for agents, hooks or MCP servers to run.
+A script is a command a package ships for agents, hooks or MCP servers to run: a file in `harness/`, or a command from the `bin` field of the package's own `package.json`.
 
 ```json
 "scripts": {
@@ -18,17 +18,43 @@ A script is a file a package ships for agents, hooks or MCP servers to run.
     "description": "Capture a story's DOM and computed CSS",
     "usage": "--story <id> [--json]",
     "allow": true
+  },
+  "inspect": {
+    "bin": "uikit",
+    "args": ["inspect"],
+    "description": "Print a component's props and tokens",
+    "usage": "<component> [--json]",
+    "answers": [1],
+    "allow": true
   }
 }
 ```
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `file` | yes | Path inside `harness/`, starting with `./`. |
+| `file` | one of `file` and `bin` | Path inside `harness/`, starting with `./`. |
+| `bin` | one of `file` and `bin` | The name of a command in the `bin` field of the package's own `package.json`, the one next to `harness/`. See [Scripts that run a bin](#scripts-that-run-a-bin). |
+| `args` | no | Only with `bin`. Arguments that go before the caller's, such as `["inspect"]` for a subcommand. |
 | `description` | no | Shown to the agent in the script list. Without it, the script is hidden from the agent and only hooks and MCP servers use it. |
 | `usage` | no | The arguments and options the script takes, such as `--story <id> [--json]`, or `""` when it takes none. One line or several. `harnesspm help <plugin>:<script>` prints it with the run command, without running the script, so an agent learns the options also without an install ([10.1](10-cli.md#help-for-a-package-a-rule-or-a-tool)). Without it, `help` says that no usage is declared, and `harnesspm check` warns about a script that has a `description`. |
 | `answers` | no | Exit codes from `1` to `255` that are **answers**, not failures, such as `[1]` for a lint that exits `1` when it finds problems, or `[2]` for a hook that exits `2` to block the agent. A `run` event then has `outcome` `answer` for them, not `failed` ([14.2](14-telemetry.md#142-events)), and `help <plugin>:<script>` prints them. Without it, every non-zero exit is a failure. |
 | `allow` | no | The producer suggests that agents may run it without asking. Takes effect only when the consumer trusts the package. See [5.4](#54-permissions). |
+
+`description`, `usage`, `answers` and `allow` work the same for both kinds of script.
+
+### Scripts that run a bin
+
+Many packages already ship a command-line tool in `bin`, which people and CI use. A script can run it as it is, so the package needs no wrapper file in `harness/`.
+
+- `bin` names the command as `package.json` lists it. npm's string form, such as `"bin": "dist/cli.js"`, is one command named after the package, without its scope: `@acme/ui` gives `ui` ([npm](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#bin), [research](https://github.com/tenphi/harnesspm/blob/main/docs/research/package-managers.md#a-packages-own-command)).
+- `args` go first. With `"args": ["inspect"]`, `harnesspm run uikit:inspect -- Button --json` runs the command with `inspect Button --json`.
+- The command's file must be inside the package. `run` refuses one outside it, and `check` fails on it.
+- npm always packs the files that `bin` names ([npm](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#files)), so the file ships once it is built. In a source checkout it can be a build output that does not exist yet, such as `dist/cli.js`: `check` warns and does not fail, and `run` says to build the package. A missing file that git does not ignore is no build output, so `check` fails on it: most likely the path in `package.json` is wrong. In a dependency or an added harness, `sync` warns about a missing file: a harness added from git or a folder holds no build output.
+- A [project entry](07-added.md#72-example) has no `package.json`, so its scripts use `file`.
+
+Agents still call it through `harnesspm run`, not by the command's name. So it gets what a file script gets: the trust and lock checks, hooks, telemetry, `-C` and [fetched packages](01-overview.md#15-terms). Permission rules match the one prefix of [5.4](#54-permissions). harnesspm never writes an allow rule for the bare command: where the project does not install it, `npx <command>` may download an unrelated package of that name ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/package-managers.md#package-name)).
+
+The lock records which command and file a bin script runs, and its `args`. For a dependency, it also records the file's text. The project's own bin, and a workspace's, is often a build output that git ignores, so its text would change the lock at every build. Git and the project's review cover the code it is built from, not the file it runs ([6.3](06-trust.md#63-the-lock)).
 
 ### The runner
 
@@ -43,8 +69,8 @@ The runner:
 
 1. finds the package through the stable path in `node_modules/.harnesspm/pkgs/`, so the installed version always runs. A project without an install uses its [fetched packages](01-overview.md#15-terms) instead. When it has neither, the runner says so and names both `harnesspm fetch` and the project's install, never `No script`;
 2. refuses the script when its package is not trusted, when the installed version differs from the lock, or when a `"pin"` package has a version nobody approved. For a version that differs, the refusal names both remedies: reinstall the dependencies when the install is out of date, as in a cached cloud environment, or run `harnesspm sync` when the lock is. A sync on an old install would write its versions into the lock. A person gets the refusal with exit `2`. A hook's call (`--agent`) exits `0` instead: the agent gets the refusal once per session, as `hookSpecificOutput.additionalContext` on the events that take it (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`), and later calls say nothing. Exit `2` would repeat the refusal after every edit, block every prompt or tool call that the hook matches, the install that fixes it too, and keep a `Stop` hook's session from stopping. A marker in the system's temporary folder, keyed by the session, the project and the package, says it was said. Without a session ID, every call says it. Rules that must hold belong in deny rules ([5.4](#54-permissions)), which no refusal turns off;
-3. picks the interpreter from the file: `node` for `.js`, `.mjs` and `.cjs`, `sh` for `.sh`, otherwise the file itself;
-4. runs the script in the caller's folder, also with `-C`, so file arguments stay valid;
+3. picks the file and its interpreter. A bin script's file is the one that its command names in the package's `package.json`. A command that `package.json` does not list, a file outside the package, or a file that does not exist stops the run with exit `1`, and the message names the bin and `package.json`. The interpreter is `node` for `.js`, `.mjs` and `.cjs`, `sh` for `.sh`, and otherwise the file itself, which starts through its own `#!` line. A package manager can drop the executable bit: Yarn 4 does on an upgrade in place ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/package-managers.md#the-cli-files-mode)). So a file that is not executable and whose first line is a `#!` line that starts `node`, such as `#!/usr/bin/env -S node --flag`, runs with `node` and that line's options;
+4. runs the script in the caller's folder, also with `-C`, so file arguments stay valid. A bin script gets its `args` before the caller's arguments;
 5. sets these environment variables:
 
 | Variable | Value |

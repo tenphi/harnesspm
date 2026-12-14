@@ -174,6 +174,25 @@ A script is registered in `plugin.json`:
 - `usage` says which arguments and options it takes, such as the first line of its `--help`, or `""` for none. `npx -y @harnesspm/cli help my-lib:probe` prints it without running the script, and `check` warns about a tool without one.
 - `allow: true` asks that agents may run it without a prompt. It takes effect only in projects that trust your package.
 
+Your package may already have a command-line tool in `bin`. Point a script at it instead of copying its code into `harness/`:
+
+```json
+"scripts": {
+  "inspect": {
+    "bin": "my-lib",
+    "args": ["inspect"],
+    "description": "Print a component's props and tokens",
+    "usage": "<component> [--json]",
+    "allow": true
+  }
+}
+```
+
+- `bin` is the command's name in your `package.json`. A `bin` that is one string is named after your package, without its scope.
+- `args` go before the agent's arguments: `npx -y @harnesspm/cli run my-lib:inspect -- Button` runs `my-lib inspect Button`.
+- Agents still run it through `harnesspm run`, so trust, allow rules and `-C` work as for any script. npm always packs bin files. When yours is a build output, `check` warns until you build it.
+- Projects need a harnesspm version that knows `bin`. An older one leaves the script out, with a warning at every `sync`, and its `check` fails on it. Raise the `@harnesspm/cli` version you depend on, and name it in your changelog.
+
 Nothing executable runs until a project trusts your package. See [Trust and safety](./trust.md) and [Executables](https://github.com/tenphi/harnesspm/blob/main/docs/spec/05-executables.md).
 
 ## Pass on the harness you build on

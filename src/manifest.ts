@@ -9,8 +9,7 @@ export const PLUGIN_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.sch
 
 export type Layer = 'dependencies' | 'project' | 'added';
 
-export interface ScriptDef {
-  file: string;
+interface ScriptFields {
   description?: string;
   /** The arguments and options the script takes, for `help <tool>` (spec 5.1). */
   usage?: string;
@@ -18,6 +17,19 @@ export interface ScriptDef {
   answers?: number[];
   allow?: boolean;
 }
+
+/** A script runs exactly one of a file in `harness/` and a command in `bin` of the package's own package.json (spec 5.1). */
+type ScriptRun =
+  | { file: string; bin?: undefined; args?: undefined }
+  | {
+      file?: undefined;
+      /** The name of a command in `bin` of the package's package.json. */
+      bin: string;
+      /** Arguments that go before the caller's. */
+      args?: string[];
+    };
+
+export type ScriptDef = ScriptFields & ScriptRun;
 
 export interface Extension {
   extends: string[];
@@ -265,6 +277,74 @@ function answerCodes(value: unknown): number[] | undefined {
   return [...new Set(value as number[])].sort((a, b) => a - b);
 }
 
+/** The fields of a script (spec 5.1). */
+const SCRIPT_FIELDS = new Set(['file', 'bin', 'args', 'description', 'usage', 'answers', 'allow']);
+
+/** What a script runs: its `file`, or its `bin` with `args`. Undefined, with a problem, when that is unclear (spec 5.1). */
+function scriptRuns(name: string, def: unknown, problems: string[]): ScriptRun | undefined {
+  const fields = isRecord(def) ? def : {};
+  const { file, bin, args } = fields;
+  if (file === undefined && bin === undefined) {
+    problems.push(`script "${name}" needs a "file", a path inside harness/, or a "bin", the name of a command in "bin" of package.json`);
+    return undefined;
+  }
+  if (file !== undefined && bin !== undefined) {
+    problems.push(`script "${name}" has both "file" and "bin": keep one`);
+    return undefined;
+  }
+  if (file !== undefined) {
+    if (typeof file !== 'string') problems.push(`script "${name}": "file" must be a path inside harness/, such as "./dev.harnesspm/scripts/${name}.mjs"`);
+    else if (args !== undefined) problems.push(`script "${name}": "args" goes with "bin" only. A file script gets its arguments from the caller.`);
+    else return { file };
+    return undefined;
+  }
+  if (typeof bin !== 'string' || bin === '') {
+    problems.push(`script "${name}": "bin" must be the name of a command in "bin" of package.json`);
+    return undefined;
+  }
+  if (args !== undefined && !(Array.isArray(args) && args.every((arg) => typeof arg === 'string'))) {
+    problems.push(`script "${name}": "args" must be a list of strings, such as ["inspect"]`);
+    return undefined;
+  }
+  return { bin, ...(args !== undefined && args.length > 0 ? { args: args as string[] } : {}) };
+}
+
+/**
+ * The commands in `bin` of a package.json, by name (spec 5.1). npm's string form is one command named after the package
+ * without its scope: `"bin": "dist/cli.js"` in `@tenphi/glaze` is `glaze`.
+ */
+export function packageBins(pkgJson: unknown): Record<string, string> {
+  if (!isRecord(pkgJson)) return {};
+  const bin = pkgJson['bin'];
+  if (typeof bin === 'string') {
+    const name = typeof pkgJson['name'] === 'string' ? pkgJson['name'].replace(/^@[^/]*\//, '') : '';
+    return name !== '' ? { [name]: bin } : {};
+  }
+  if (!isRecord(bin)) return {};
+  return Object.fromEntries(Object.entries(bin).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
+/** Where a script's `bin` points: a file inside the package, or why there is none (spec 5.1). */
+export type BinTarget = { file: string; rel: string } | { problem: string };
+
+/** Resolves a `bin` from the package.json in the package root `dir`, the folder that holds `harness/`. */
+export function binTarget(dir: string, bin: string): BinTarget {
+  const raw = readJsonIfExists(path.join(dir, 'package.json'));
+  if (raw === undefined) return { problem: `"bin": "${bin}" names a command in the package.json next to harness/, and there is none. A project entry has none of its own, so its scripts use "file"` };
+  const bins = packageBins(raw);
+  const entry = bins[bin];
+  if (entry === undefined) {
+    const names = Object.keys(bins);
+    // npm names a string `bin` after the package, so without a name it has no command.
+    const unnamed = isRecord(raw) && typeof raw['bin'] === 'string';
+    const has = names.length > 0 ? `Its commands: ${names.join(', ')}.` : unnamed ? 'Its "bin" is one string, which takes its command\'s name from "name", and package.json has no "name".' : 'package.json has no "bin".';
+    return { problem: `"bin": "${bin}" is not a command in "bin" of package.json. ${has}` };
+  }
+  const file = path.resolve(dir, entry);
+  if (!isInside(dir, file) || file === dir) return { problem: `"bin": "${bin}" points to ${entry} in package.json, outside the package, and harnesspm runs only files inside it` };
+  return { file, rel: relPosix(dir, file) };
+}
+
 /** Reads `extensions["dev.harnesspm"]` of a manifest. Problems go into `problems`. */
 export function parseExtension(manifest: Record<string, unknown>, problems: string[]): Extension {
   const extensions = manifest['extensions'];
@@ -287,15 +367,16 @@ export function parseExtension(manifest: Record<string, unknown>, problems: stri
     if (!isRecord(rawExt['scripts'])) problems.push('"scripts" must be an object');
     else {
       for (const [name, def] of Object.entries(rawExt['scripts'])) {
-        if (!isRecord(def) || typeof def['file'] !== 'string') {
-          problems.push(`script "${name}" needs a "file"`);
-          continue;
-        }
+        const runs = scriptRuns(name, def, problems);
+        // A typo, such as "arg" for "args", would otherwise change what runs without a word (spec 2.3).
+        if (isRecord(def)) for (const key of Object.keys(def)) if (!SCRIPT_FIELDS.has(key)) problems.push(`unknown field "${key}" in script "${name}"`);
+        // A script whose command is unclear never runs: a wrong command is worse than none.
+        if (!isRecord(def) || runs === undefined) continue;
         if (def['usage'] !== undefined && typeof def['usage'] !== 'string') problems.push(`script "${name}": "usage" must be a string`);
         const answers = answerCodes(def['answers']);
         if (answers === undefined) problems.push(`script "${name}": "answers" must be an array of exit codes from 1 to 255`);
         scripts[name] = {
-          file: def['file'],
+          ...runs,
           ...(typeof def['description'] === 'string' ? { description: def['description'] } : {}),
           // An empty `usage` is declared too: the script takes no arguments (spec 5.1).
           ...(typeof def['usage'] === 'string' ? { usage: def['usage'].trim() } : {}),
