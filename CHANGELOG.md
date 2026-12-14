@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+### Minor Changes
+
+- [#124](https://github.com/tenphi/harnesspm/pull/124) [`1883611`](https://github.com/tenphi/harnesspm/commit/1883611eeb22fa0560c13bb495923dda065c6743) Thanks [@tenphi](https://github.com/tenphi)! - A script can run the package's own command from `bin` in `package.json`, with `"bin": "<command>"` and optional `"args"` that go first, instead of a wrapper file in `harness/`. `run` also starts a script file that lost its executable bit, and whose `#!` line names `node`, with Node.js and that line's options. `check` now fails on an unknown field in a script.
+
 ## 0.23.0
 
 ### Minor Changes
