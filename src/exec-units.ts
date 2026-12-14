@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 import { parseFrontmatter } from './frontmatter.ts';
 import { patternProblem, TOOL_EVENTS } from './hook-filter.ts';
-import { binTarget, NS, type HarnessPackage } from './manifest.ts';
+import { binTarget, NS, type HarnessPackage, type Layer } from './manifest.ts';
 import { isFile, isRecord, listDir, readJson, readText } from './util.ts';
 
 export interface ScriptUnit {
@@ -95,6 +95,16 @@ function commandLists(value: unknown, field: string, problems: string[]): string
   return [];
 }
 
+/**
+ * What to do about a bin whose file does not exist (spec 5.1). npm packs every bin file, so in a dependency only a broken
+ * install leaves it out. A harness added from git or a folder is read as it is, so a bin that a build writes is not there.
+ */
+export function missingBinFix(layer: Layer): string {
+  if (layer === 'project') return 'Build the package, then run the script again.';
+  if (layer === 'added') return 'A harness added from git or a folder holds no build output: its owner can point the script at a file in harness/, or you can add the harness from npm, where bin files ship.';
+  return "Its install looks incomplete: reinstall the project's dependencies.";
+}
+
 /** Finds the executable units and sub-agents of a package. Problems are what `harnesspm check` reports. */
 export function discoverExecUnits(pkg: HarnessPackage, problems: string[]): ExecUnits {
   // An implicit harness never runs anything: a package root's own mcp.json or hooks are not read (spec 3.8, rule 3).
@@ -115,6 +125,8 @@ export function discoverExecUnits(pkg: HarnessPackage, problems: string[]): Exec
     // Every other field works as for a file script. The runner reports a bin that cannot run, after the trust check.
     const target = binTarget(pkg.dir, def.bin);
     if ('problem' in target) problems.push(`script "${name}": ${target.problem}`);
+    // The project's own bin can be a build output that is not built yet, which check allows. Elsewhere it never gets built.
+    else if (pkg.layer !== 'project' && !isFile(target.file)) problems.push(`script "${name}" runs the bin "${def.bin}", whose file ${target.rel} does not exist. ${missingBinFix(pkg.layer)}`);
     return { ...unit, ...('file' in target ? { file: target.file } : { binProblem: target.problem }), bin: def.bin, ...(def.args !== undefined ? { args: def.args } : {}) };
   });
 

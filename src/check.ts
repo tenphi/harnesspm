@@ -5,7 +5,7 @@ import { parseFrontmatter, stringList } from './frontmatter.ts';
 import { entryFolders, entryPackage } from './added.ts';
 import { discoverExecUnits } from './exec-units.ts';
 import { binTarget, discoverUnits, loadHarnessPackage, NS, ruleMeta, type HarnessPackage, type PackageUnits } from './manifest.ts';
-import { gitKeeps, HarnessError, isDir, isFile, isInside, isRecord, readJsonIfExists, readText, relativeLinks, relPosix } from './util.ts';
+import { gitIgnoreSource, gitKeeps, HarnessError, isDir, isFile, isInside, isRecord, readJsonIfExists, readText, relativeLinks, relPosix } from './util.ts';
 
 export interface CheckResult {
   errors: string[];
@@ -173,9 +173,11 @@ export function checkHarness(target: string): CheckResult {
     } else {
       // A bin that package.json lacks, or that leaves the package, is an error that discoverExecUnits reports below. A
       // build output, such as dist/cli.js, is missing in a source checkout. npm packs every bin file, so it ships once built.
+      // A missing file that git does not ignore is no build output, but most likely a wrong path in package.json.
       const target = binTarget(root, def.bin);
       if ('file' in target && !isFile(target.file)) {
-        warnings.push(`script "${name}" runs the bin "${def.bin}", whose file ${target.rel} does not exist yet. That is normal for a build output in a source checkout: build the package before you pack it.`);
+        if (gitIgnoreSource(root, target.rel) === null) errors.push(`script "${name}" runs the bin "${def.bin}", whose file ${target.rel} does not exist, and git does not ignore it, so it is not a build output. Fix the path in "bin" of package.json. If a build writes the file, add it to .gitignore.`);
+        else warnings.push(`script "${name}" runs the bin "${def.bin}", whose file ${target.rel} does not exist yet. That is normal for a build output in a source checkout: build the package before you pack it.`);
       }
     }
     // A tool is a script with a description (spec 5.1). `help <tool>` never runs it, so only `usage` tells its arguments.

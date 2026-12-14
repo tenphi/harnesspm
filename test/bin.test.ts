@@ -1,5 +1,6 @@
 // Scripts that run the package's own `bin` (spec 5.1): running, check, the lock, help and why.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -214,4 +215,81 @@ test('help <tool> says which bin it runs, with the same run command; why shows t
   assert.match(why.stdout, /source +node_modules\/\.harnesspm\/pkgs\/@acme\/kit\/dist\/cli\.js\n/);
   assert.match(why.stdout, /bin +kit in node_modules\/\.harnesspm\/pkgs\/@acme\/kit\/package\.json, with inspect first\n/);
   assert.match(why.stdout, /run +npx -y @harnesspm\/cli run kit:inspect\n/);
+});
+
+test('a node #! line keeps its options: an executable file runs through it, and one without the executable bit runs with node and them', () => {
+  const dir = project({}, { name: '@acme/probe' });
+  const probe = 'console.log(JSON.stringify(process.execArgv));\n';
+  writeFiles(dir, {
+    'harness/plugin.json': JSON.stringify({ $schema: PLUGIN_SCHEMA, name: 'probe', extensions: { 'dev.harnesspm': { scripts: { flags: { file: './dev.harnesspm/scripts/flags' } } } } }),
+    'harness/dev.harnesspm/scripts/flags': `#!/usr/bin/env -S node --max-old-space-size=123\n${probe}`,
+    'harnesspm.json': '{}\n',
+  });
+  const file = path.join(dir, 'harness/dev.harnesspm/scripts/flags');
+  assert.equal(run(dir, 'sync').status, 0);
+  fs.chmodSync(file, 0o755);
+  assert.deepEqual(JSON.parse(run(dir, 'run', 'probe:flags').stdout), ['--max-old-space-size=123'], 'an executable file runs through its own #! line');
+  fs.chmodSync(file, 0o644);
+  assert.deepEqual(JSON.parse(run(dir, 'run', 'probe:flags').stdout), ['--max-old-space-size=123'], "without the executable bit, node runs it with the line's options");
+});
+
+test("sync warns about a dependency's missing bin file, and an added harness's bin gets advice that fits it", () => {
+  const deps = app();
+  fs.rmSync(path.join(deps, 'node_modules/@acme/kit/dist'), { recursive: true });
+  assert.match(run(deps, 'sync').stderr, /@acme\/kit: script "inspect" runs the bin "kit", whose file dist\/cli\.js does not exist\. Its install looks incomplete: reinstall the project's dependencies\./);
+
+  const mine = fs.mkdtempSync(path.join(os.tmpdir(), 'harnesspm-mine-'));
+  writeFiles(mine, {
+    'package.json': JSON.stringify({ name: 'mine', bin: { mine: 'dist/cli.js' } }),
+    'harness/plugin.json': JSON.stringify({ $schema: PLUGIN_SCHEMA, name: 'mine', extensions: { 'dev.harnesspm': { scripts: { tool: { bin: 'mine', description: 'A tool', usage: '' } } } } }),
+  });
+  const dir = project();
+  assert.equal(run(dir, 'add', mine).status, 0);
+  const advice = /A harness added from git or a folder holds no build output: its owner can point the script at a file in harness\/, or you can add the harness from npm, where bin files ship\./;
+  assert.match(run(dir, 'sync').stderr, advice);
+  const ran = run(dir, 'run', 'mine:tool');
+  assert.equal(ran.status, 1);
+  assert.match(ran.stderr, advice);
+});
+
+test('check fails on a missing bin file that git does not ignore, on an unknown field in a script, and names a string bin without a name', () => {
+  const typo = library({ x: { bin: 'widgets', description: 'X', usage: '' } }, { bin: { widgets: 'bin/widgts.js' } });
+  const failed = run(typo, 'check');
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /script "x" runs the bin "widgets", whose file bin\/widgts\.js does not exist, and git does not ignore it, so it is not a build output\. Fix the path in "bin" of package\.json\./);
+
+  const unknown = run(library({ x: { bin: 'widgets', argv: ['inspect'], description: 'X', usage: '' } }), 'check');
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stdout, /unknown field "argv" in script "x"/);
+
+  const unnamed = run(library({ x: { bin: 'widgets', description: 'X', usage: '' } }, { name: undefined, bin: 'dist/cli.js' }), 'check');
+  assert.equal(unnamed.status, 1);
+  assert.match(unnamed.stdout, /"bin": "widgets" is not a command in "bin" of package\.json\. Its "bin" is one string, which takes its command's name from "name", and package\.json has no "name"\./);
+});
+
+test("why marks the project's own bin file as a build output when git ignores it", () => {
+  const dir = library({ build: { bin: 'widgets', args: ['build'], description: 'Build widgets', usage: '' } });
+  writeFiles(dir, { 'harnesspm.json': '{}\n', 'dist/cli.js': CLI });
+  assert.equal(run(dir, 'sync').status, 0);
+  const why = run(dir, 'why', 'widgets:scripts/build');
+  assert.equal(why.status, 0, why.stderr);
+  assert.match(why.stdout, /source +dist\/cli\.js \(a build output that git ignores: change the code it is built from\)\n/);
+});
+
+test("diff names package.json for a changed script of the project's own harness, where its bin is", () => {
+  const dir = library({ build: { bin: 'widgets', args: ['build'], description: 'Build widgets', usage: '' } });
+  writeFiles(dir, { 'harnesspm.json': '{}\n' });
+  assert.equal(run(dir, 'sync').status, 0);
+  const git = (...args: string[]): void => {
+    const result = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: dir, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  git('add', '-A');
+  git('commit', '-q', '-m', 'one');
+  const pkgFile = path.join(dir, 'package.json');
+  fs.writeFileSync(pkgFile, JSON.stringify({ ...json(pkgFile), bin: { widgets: 'dist/main.js' } }));
+  assert.equal(run(dir, 'sync').status, 0);
+  const text = run(dir, 'diff', 'HEAD').stdout;
+  assert.match(text, /^ {2}~ widgets:scripts\/build \(this project\)$/m);
+  assert.match(text, /📝 This project's own units: `git diff [0-9a-f]{7} -- harness harnesspm\.json package\.json`/);
 });

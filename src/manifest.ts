@@ -277,6 +277,9 @@ function answerCodes(value: unknown): number[] | undefined {
   return [...new Set(value as number[])].sort((a, b) => a - b);
 }
 
+/** The fields of a script (spec 5.1). */
+const SCRIPT_FIELDS = new Set(['file', 'bin', 'args', 'description', 'usage', 'answers', 'allow']);
+
 /** What a script runs: its `file`, or its `bin` with `args`. Undefined, with a problem, when that is unclear (spec 5.1). */
 function scriptRuns(name: string, def: unknown, problems: string[]): ScriptRun | undefined {
   const fields = isRecord(def) ? def : {};
@@ -332,7 +335,10 @@ export function binTarget(dir: string, bin: string): BinTarget {
   const entry = bins[bin];
   if (entry === undefined) {
     const names = Object.keys(bins);
-    return { problem: `"bin": "${bin}" is not a command in "bin" of package.json. ${names.length > 0 ? `Its commands: ${names.join(', ')}.` : 'package.json has no "bin".'}` };
+    // npm names a string `bin` after the package, so without a name it has no command.
+    const unnamed = isRecord(raw) && typeof raw['bin'] === 'string';
+    const has = names.length > 0 ? `Its commands: ${names.join(', ')}.` : unnamed ? 'Its "bin" is one string, which takes its command\'s name from "name", and package.json has no "name".' : 'package.json has no "bin".';
+    return { problem: `"bin": "${bin}" is not a command in "bin" of package.json. ${has}` };
   }
   const file = path.resolve(dir, entry);
   if (!isInside(dir, file) || file === dir) return { problem: `"bin": "${bin}" points to ${entry} in package.json, outside the package, and harnesspm runs only files inside it` };
@@ -362,6 +368,8 @@ export function parseExtension(manifest: Record<string, unknown>, problems: stri
     else {
       for (const [name, def] of Object.entries(rawExt['scripts'])) {
         const runs = scriptRuns(name, def, problems);
+        // A typo, such as "arg" for "args", would otherwise change what runs without a word (spec 2.3).
+        if (isRecord(def)) for (const key of Object.keys(def)) if (!SCRIPT_FIELDS.has(key)) problems.push(`unknown field "${key}" in script "${name}"`);
         // A script whose command is unclear never runs: a wrong command is worse than none.
         if (!isRecord(def) || runs === undefined) continue;
         if (def['usage'] !== undefined && typeof def['usage'] !== 'string') problems.push(`script "${name}": "usage" must be a string`);

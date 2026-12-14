@@ -1113,7 +1113,10 @@ export function why(cwd: string, id: string, out: Output): number {
       for (const p of rule.patches) row('patch', `${p.patch} (from ${p.by})`);
     }
   } else {
-    row('source', rel(skill ? path.join(skill.dir, 'SKILL.md') : docs ? (docs.file ?? docs.dir) : execSource(exec!)));
+    const source = rel(skill ? path.join(skill.dir, 'SKILL.md') : docs ? (docs.file ?? docs.dir) : execSource(exec!));
+    // The project's own bin is often a build output: an edit there is lost at the next build.
+    const built = exec?.kind === 'scripts' && exec.bin !== undefined && exec.binProblem === undefined && pkg.layer === 'project' && typeof gitIgnoreSource(pkg.dir, relPosix(pkg.dir, exec.file)) === 'string';
+    row('source', built ? `${source} (a build output that git ignores: change the code it is built from)` : source);
   }
   // The source of a bin script is the file its bin points to, which can be a build output: the bin line says where it comes from.
   if (exec?.kind === 'scripts' && exec.bin !== undefined) {

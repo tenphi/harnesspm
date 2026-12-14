@@ -244,7 +244,7 @@ Commands name scripts and MCP servers in a short form, `<plugin name>:<name>`: `
 - `plugin.json` or `mcp.json` breaks the Agent Plugins schema;
 - a skill breaks the Agent Skills format;
 - a harnesspm extension field is unknown or has the wrong type;
-- a script has both or neither of `file` and `bin`, or its `bin` is not a command in `package.json` ([5.1](05-executables.md#scripts-that-run-a-bin));
+- a script has both or neither of `file` and `bin`, its `bin` is not a command in `package.json`, or the bin's file is missing and git does not ignore it ([5.1](05-executables.md#scripts-that-run-a-bin));
 - a path points outside the package, or at a file the npm tarball would not include;
 - a link in a rule, skill or doc points at a file that will not be published;
 - a docs page in a generated index ([2.7](#27-docs)) has invalid frontmatter;
@@ -255,7 +255,7 @@ Commands name scripts and MCP servers in a short form, `<plugin name>:<name>`: `
 - files that look like secrets;
 - skill names without the plugin name ([2.9](#29-naming-rules));
 - tools without a `usage`: a script with a `description` that does not say which arguments it takes ([5.1](05-executables.md#51-scripts));
-- a script's `bin` whose file does not exist yet, such as a build output in a source checkout ([5.1](05-executables.md#scripts-that-run-a-bin)).
+- a script's `bin` whose file does not exist yet and git ignores, such as a build output in a source checkout ([5.1](05-executables.md#scripts-that-run-a-bin)).
 
 `check` reads each entry folder once, also when several remotes map to it, and prints its always-on size next to the harness's: in its repository, the entry's always-on rules add to the harness's.
 

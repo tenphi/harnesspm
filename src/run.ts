@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { harnesspmHome } from './added.ts';
+import { missingBinFix } from './exec-units.ts';
 import { trustOf } from './exec-outputs.ts';
 import { hookPayload } from './hook-filter.ts';
 import { readLock } from './lock.ts';
@@ -69,10 +70,10 @@ function unitEvent(res: Resolution, type: EventType, unit: { id: string; pkg: Re
 }
 
 /**
- * Whether a file's first line is a `#!` line that starts Node.js, such as `#!/usr/bin/env node`. A package manager can
- * drop the executable bit, as Yarn 4 does on an upgrade in place, and `node <file>` runs the file whatever its mode.
+ * The Node.js options in a file's `#!` line when that line starts Node.js: `[]` for `#!/usr/bin/env node`, `["--flag"]`
+ * for `#!/usr/bin/env -S node --flag`. Undefined for a file without such a line.
  */
-function nodeShebang(file: string): boolean {
+function nodeShebang(file: string): string[] | undefined {
   let head = '';
   try {
     const fd = fs.openSync(file, 'r');
@@ -83,22 +84,38 @@ function nodeShebang(file: string): boolean {
       fs.closeSync(fd);
     }
   } catch {
-    return false;
+    return undefined;
   }
   const line = /^#!([^\r\n]*)/.exec(head)?.[1];
-  if (line === undefined) return false;
+  if (line === undefined) return undefined;
   const words = line.trim().split(/\s+/);
-  let program = path.basename(words[0] ?? '');
-  // `#!/usr/bin/env node`, `#!/usr/bin/env -S node --flag`: the first word after env's options and variables.
-  if (program === 'env') program = path.basename(words.slice(1).find((word) => !word.startsWith('-') && !word.includes('=')) ?? '');
-  return program === 'node';
+  let at = 0;
+  // `#!/usr/bin/env node`, `#!/usr/bin/env -S node --flag`: the program is the first word after env's options and variables.
+  if (path.basename(words[0] ?? '') === 'env') at = words.findIndex((word, i) => i > 0 && !word.startsWith('-') && !word.includes('='));
+  if (at < 0 || path.basename(words[at] ?? '') !== 'node') return undefined;
+  return words.slice(at + 1);
+}
+
+/** Whether the system runs the file itself. Windows has no executable bit, and runs no `#!` line. */
+function executable(file: string): boolean {
+  if (process.platform === 'win32') return false;
+  try {
+    fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** How a script's file starts (spec 5.1, step 3). */
 function interpreter(file: string): [string, string[]] {
   if (/\.(m|c)?js$/.test(file)) return [process.execPath, [file]];
   if (file.endsWith('.sh')) return ['sh', [file]];
-  if (nodeShebang(file)) return [process.execPath, [file]];
+  // An executable file starts through its own `#!` line, which can name a Node.js of its own. A package manager can drop the
+  // executable bit, as Yarn 4 does on an upgrade in place: then a `#!` line that starts Node.js runs with this Node.js,
+  // with that line's options.
+  const options = executable(file) ? undefined : nodeShebang(file);
+  if (options !== undefined) return [process.execPath, [...options, file]];
   return [file, []];
 }
 
@@ -134,9 +151,7 @@ export function runScript(res: Resolution, ref: string, args: string[], agent: s
   if (script.binProblem !== undefined) throw new HarnessError(`Script ${ref} of ${script.pkg.name} cannot run: ${script.binProblem}`);
   if (!isFile(script.file)) {
     if (script.bin === undefined) throw new HarnessError(`Script ${ref}: ${script.file} does not exist`);
-    // npm packs every bin file, so only a build that has not run yet, or a broken install, leaves it out.
-    const fix = script.pkg.layer === 'project' ? 'Build the package, then run the script again.' : "Its install looks incomplete: reinstall the project's dependencies.";
-    throw new HarnessError(`Script ${ref} runs the bin "${script.bin}" of ${script.pkg.name}, which points to ${relPosix(script.pkg.dir, script.file)} in its package.json, and that file does not exist. ${fix}`);
+    throw new HarnessError(`Script ${ref} runs the bin "${script.bin}" of ${script.pkg.name}, which points to ${relPosix(script.pkg.dir, script.file)} in its package.json, and that file does not exist. ${missingBinFix(script.pkg.layer)}`);
   }
   const [command, prefix] = interpreter(script.file);
   const started = Date.now();

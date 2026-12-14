@@ -187,7 +187,8 @@ function patchHashes(variants: FinalRule[]): Lock['patches'][string] {
 /**
  * A file script's hash is its text. A bin script's covers the bin, the file it points to, from the package root, and its
  * `args`, and for a dependency also that file's text (spec 6.3). The project's own bin is often a build output that git
- * ignores, such as `dist/cli.js`, so its text would change the lock at every build; git and the project's own review cover it.
+ * ignores, such as `dist/cli.js`, so its text would change the lock at every build. Git shows the changes to the code it
+ * is built from, not to the file it runs.
  */
 function scriptHash(script: FinalScript): string {
   if (script.bin === undefined) return isFile(script.file) ? hash(readText(script.file)) : 'missing';
