@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0
+
+### Minor Changes
+
+- [#129](https://github.com/tenphi/harnesspm/pull/129) [`15efb35`](https://github.com/tenphi/harnesspm/commit/15efb35a3b0fdde2124d23dd90c5b46900ac17f9) Thanks [@tenphi](https://github.com/tenphi)! - A harness can keep its skills in the package-root `skills/` folder with `"skills": "../skills"` in `plugin.json`, so that pnpm links them in projects without harnesspm too. In a project with both, `sync` writes no second link where pnpm already links a dependency's skill, a replacement included, and `check` validates that folder and that `files` ships it, as it does a `replace` folder outside `harness/`.
+
 ## 0.24.0
 
 ### Minor Changes
