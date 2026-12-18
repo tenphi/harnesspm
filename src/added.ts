@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { harnesspmHome } from './homes.ts';
-import { loadHarnessPackage, NS, parseExtension, type HarnessPackage } from './manifest.ts';
+import { loadHarnessPackage, NS, parseExtension, skillsFolderProblems, type HarnessPackage } from './manifest.ts';
 import { HarnessError, NPX_ANY, ensureDir, isDir, isFile, isRecord, normalizeRemote, readJson, readJsonIfExists, remoteKey } from './util.ts';
 
 export type Scope = 'user' | 'local';
@@ -187,6 +187,7 @@ export function entryPackage(pkg: HarnessPackage, dir: string, key: string): Har
   }
   const problems: string[] = [];
   const ext = parseExtension(data, problems);
+  problems.push(...skillsFolderProblems({ dir, harnessDir: dir, ext }));
   return { ...pkg, name: `${pkg.name} (entry ${key})`, dir, harnessDir: dir, ext: { ...ext, projects: {} }, problems };
 }
 

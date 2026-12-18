@@ -37,6 +37,8 @@ export interface Extension {
   replace: Record<string, string>;
   patch: Record<string, string>;
   docs?: string;
+  /** The folder with the harness's skills, from `harness/`, in place of `harness/skills/`, such as `../skills` (spec 2.4). */
+  skills?: string;
   scripts: Record<string, ScriptDef>;
   projects: Record<string, string>;
 }
@@ -69,7 +71,7 @@ export interface ImplicitHarness {
 }
 
 const CORE_FIELDS = new Set(['$schema', 'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'extensions']);
-const EXT_FIELDS = new Set(['extends', 'exclude', 'replace', 'patch', 'docs', 'scripts', 'projects']);
+const EXT_FIELDS = new Set(['extends', 'exclude', 'replace', 'patch', 'docs', 'skills', 'scripts', 'projects']);
 const PLUGIN_NAME = /^[a-z0-9][a-z0-9.-]*$/;
 
 function stringMap(value: unknown, field: string, problems: string[]): Record<string, string> {
@@ -104,6 +106,7 @@ export function loadHarnessPackage(dir: string, layer: Layer): HarnessPackage | 
   }
 
   const ext = parseExtension(manifest, problems);
+  problems.push(...skillsFolderProblems({ dir, harnessDir, ext }));
   const version = typeof manifest['version'] === 'string' ? manifest['version'] : typeof pkg['version'] === 'string' ? pkg['version'] : '0.0.0';
   const description = typeof manifest['description'] === 'string' ? manifest['description'] : undefined;
   const repository = repositoryUrl(manifest['repository']) ?? repositoryUrl(pkg['repository']);
@@ -119,6 +122,36 @@ export function loadHarnessPackage(dir: string, layer: Layer): HarnessPackage | 
     layer,
     problems,
   };
+}
+
+/** The folders in `folder` that hold a SKILL.md: the skills an Agent Plugins client finds there (spec 2.4). */
+const skillNames = (folder: string): string[] => listDir(folder).filter((name) => isFile(path.join(folder, name, 'SKILL.md')));
+
+/**
+ * The folder with a harness's skills: `harness/skills/`, or the one that `skills` names, such as the package-root
+ * `skills/` that pnpm also links (spec 2.4). Undefined when `skills` leaves the package: the harness then has no skills.
+ */
+export function skillsFolder(pkg: Pick<HarnessPackage, 'dir' | 'harnessDir' | 'ext'>): string | undefined {
+  if (pkg.ext.skills === undefined) return path.join(pkg.harnessDir, 'skills');
+  const folder = path.resolve(pkg.harnessDir, pkg.ext.skills);
+  return isInside(pkg.dir, folder) && folder !== pkg.dir ? folder : undefined;
+}
+
+/**
+ * What is wrong with the folder that `skills` names (spec 2.4): it leaves the package, or skills are left in
+ * `harness/skills/`, which harnesspm then no longer reads. A replacement there is no skill of its own (spec 2.4).
+ */
+export function skillsFolderProblems(pkg: Pick<HarnessPackage, 'dir' | 'harnessDir' | 'ext'>): string[] {
+  if (pkg.ext.skills === undefined) return [];
+  const folder = skillsFolder(pkg);
+  if (folder === undefined) return [`"skills" must name a folder inside the package, such as "../skills", not "${pkg.ext.skills}"`];
+  const own = path.join(pkg.harnessDir, 'skills');
+  if (folder === own) return [];
+  const replacements = new Set(Object.values(pkg.ext.replace).map((file) => path.resolve(pkg.harnessDir, file)));
+  const left = skillNames(own).filter((name) => !replacements.has(path.join(own, name)));
+  if (left.length === 0) return [];
+  const where = relPosix(pkg.dir, own);
+  return [`${where}/ has ${left.length === 1 ? 'the skill' : 'skills'} ${left.map((name) => `"${name}"`).join(', ')}, and "skills" names "${pkg.ext.skills}", so harnesspm reads only that folder. Move ${left.length === 1 ? 'it' : 'them'} there: a harness keeps its skills in one folder.`];
 }
 
 /**
@@ -392,6 +425,11 @@ export function parseExtension(manifest: Record<string, unknown>, problems: stri
     if (typeof rawExt['docs'] === 'string') docs = rawExt['docs'];
     else problems.push('"docs" must be a path');
   }
+  let skills: string | undefined;
+  if (rawExt['skills'] !== undefined) {
+    if (typeof rawExt['skills'] === 'string' && rawExt['skills'].trim() !== '') skills = rawExt['skills'];
+    else problems.push('"skills" must be the path of a folder, from harness/, such as "../skills"');
+  }
 
   return {
     extends: list('extends'),
@@ -399,6 +437,7 @@ export function parseExtension(manifest: Record<string, unknown>, problems: stri
     replace: stringMap(rawExt['replace'], 'replace', problems),
     patch: stringMap(rawExt['patch'], 'patch', problems),
     ...(docs !== undefined ? { docs } : {}),
+    ...(skills !== undefined ? { skills } : {}),
     scripts,
     projects: stringMap(rawExt['projects'], 'projects', problems),
   };
@@ -454,10 +493,11 @@ export function discoverUnits(pkg: HarnessPackage, skip: Set<string>): PackageUn
       const name = f.slice(0, -3);
       return { kind: 'rules', id: `${pkg.plugin}:rules/${name}`, name, pkg, file: path.join(rulesDir, f) };
     });
-  const skillsDir = path.join(pkg.harnessDir, 'skills');
-  const skills: SkillSource[] = listDir(skillsDir)
-    .filter((f) => isFile(path.join(skillsDir, f, 'SKILL.md')) && !skip.has(path.join(skillsDir, f)))
-    .map((name) => ({ kind: 'skills', id: `${pkg.plugin}:skills/${name}`, name, pkg, dir: path.join(skillsDir, name) }));
+  // `harness/skills/`, or the folder that `skills` names, such as the root `skills/` that pnpm links too (spec 2.4).
+  const skillsDir = skillsFolder(pkg);
+  const skills: SkillSource[] = (skillsDir === undefined ? [] : skillNames(skillsDir))
+    .filter((name) => !skip.has(path.join(skillsDir!, name)))
+    .map((name) => ({ kind: 'skills', id: `${pkg.plugin}:skills/${name}`, name, pkg, dir: path.join(skillsDir!, name) }));
   const units: PackageUnits = { rules, skills };
   if (pkg.ext.docs !== undefined) {
     const dir = path.resolve(pkg.harnessDir, pkg.ext.docs);
