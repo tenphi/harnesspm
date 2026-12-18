@@ -29,6 +29,8 @@ A package that already ships a command-line tool in `bin` shares it without copy
 
 Write each skill's `description` as what it does, then "Use when …" with the situations and words people use. Agents pick skills by that text, but not every time: when a skill must run in a situation, also add an always-on rule that names it.
 
+Skills in `harness/skills/` reach only projects that use harnesspm. pnpm 12.11 and later link the skills in a dependency's root `skills/` folder after `pnpm approve`. To reach those projects too, keep the skills in the package-root `skills/` folder and set `"skills": "../skills"` next to `docs` in `plugin.json`. `new skill` then writes there. Keep each skill in its own folder, without group folders, and leave none in `harness/skills/`. A project with both tools gets one link per skill.
+
 Keep always-on rules short. One topic per file, split into small `##` sections, so users can patch one section, replace one file or drop it. The `AGENTS.md` block shows an always-on rule as one line, its title and its `##` and `###` headings, and agents read the text with `npx -y @harnesspm/cli help <package>`. So name each section by what it asks, such as "Never edit outputs".
 
 ## 3. Pass on upstream harness
@@ -38,7 +40,7 @@ Keep always-on rules short. One topic per file, split into small `##` sections, 
 
 ## 4. Check and publish
 
-1. If `package.json` has a `files` field, make sure it lists `harness` and the docs folder, if used.
+1. If `package.json` has a `files` field, make sure it lists `harness`, and the docs and skills folders, if used.
 2. Run `npx -y @harnesspm/cli check`. Fix every problem.
 3. Add `"prepack": "harnesspm check"` to the `package.json` scripts.
 4. Add a short note to the README: the package ships a harness for coding agents, and a project gets it with `npx -y @harnesspm/cli init`. A project that does not use harnesspm gets nothing by itself.

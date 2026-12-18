@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { loadAdded, remoteKey } from './added.ts';
 import { CONFIG_FILE } from './config.ts';
-import { NS, PLUGIN_SCHEMA } from './manifest.ts';
+import { NS, parseExtension, PLUGIN_SCHEMA, skillsFolder } from './manifest.ts';
 import { headings } from './sections.ts';
 import { parseFrontmatter } from './frontmatter.ts';
 import type { Resolution } from './resolve.ts';
@@ -116,6 +116,16 @@ export function resolveTarget(projectDir: string, options: { to?: string; entry?
   return { dir, plugin: harness.pkg.plugin, manifest: path.join(dir, 'plugin.json'), entry: true, label: `the entry of ${harness.pkg.plugin} for ${key} (${dir})`, written };
 }
 
+/** Where a new skill goes: `skills/` in the target, or the folder that its manifest names in `skills` (spec 2.4). */
+function skillsFolderOf(target: Target): string {
+  const raw = readJsonIfExists(target.manifest);
+  const ext = parseExtension(isRecord(raw) ? raw : {}, []);
+  // A harness/ folder sits in its package. A project entry is a package of its own (spec 7.2).
+  const folder = skillsFolder({ dir: target.entry ? target.dir : path.dirname(target.dir), harnessDir: target.dir, ext });
+  if (folder === undefined) throw new HarnessError(`"skills" in ${target.manifest} must name a folder inside the package, such as "../skills"`);
+  return folder;
+}
+
 /** Creates a unit. Returns the files it wrote. */
 export function createUnit(target: Target, kind: Kind, name: string): string[] {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new HarnessError('Use lowercase letters, digits and "-" in names');
@@ -143,7 +153,7 @@ export function createUnit(target: Target, kind: Kind, name: string): string[] {
       break;
     case 'skill': {
       const skill = name.startsWith(`${target.plugin}-`) ? name : `${target.plugin}-${name}`;
-      add(path.join(target.dir, 'skills', skill, 'SKILL.md'), `---\nname: ${skill}\ndescription: What the skill does. Use when the user asks to … or mentions ….\n---\n\n# ${title(name)}\n\n1. First step.\n2. Next step.\n`);
+      add(path.join(skillsFolderOf(target), skill, 'SKILL.md'), `---\nname: ${skill}\ndescription: What the skill does. Use when the user asks to … or mentions ….\n---\n\n# ${title(name)}\n\n1. First step.\n2. Next step.\n`);
       break;
     }
     case 'agent':

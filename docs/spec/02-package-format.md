@@ -14,14 +14,14 @@ harness/
 └── dev.harnesspm/rules/usage.md  one rule, always on
 ```
 
-The portable parts (skills and MCP servers) work in any Agent Plugins client, even without harnesspm.
+The portable parts (skills and MCP servers) work in any Agent Plugins client, even without harnesspm. A harness may keep its skills in the package-root `skills/` folder instead, where pnpm links them ([2.4](#skills-that-pnpm-links-too)).
 
 ## 2.1 Location
 
 1. A package MUST put its harness in a folder named `harness/` at the package root.
 2. If `package.json` has a `files` field, it MUST include `harness`.
 3. harnesspm MUST NOT run any code from a package to discover its harness. Discovery reads files only.
-> pnpm 12.11 and later link package-root `skills/` folders from direct dependencies by themselves. In a harness package, harnesspm reads only `harness/skills/`, so the two never link the same skills twice. A package without a harness is an [implicit harness](03-resolution.md#38-implicit-harnesses): harnesspm reads its root `skills/` folder when the project lists it, and writes no second link for a skill that pnpm linked already.
+> pnpm 12.11 and later link package-root `skills/` folders from direct dependencies by themselves, once a person approves the package. A harness package keeps its skills in `harness/skills/`, which pnpm does not read, or in its root `skills/` folder, which both read, when `skills` in `plugin.json` names it ([2.4](#skills-that-pnpm-links-too)). A package without a harness is an [implicit harness](03-resolution.md#38-implicit-harnesses): harnesspm reads its root `skills/` folder when the project lists it. Either way, harnesspm writes no second link for a skill that pnpm linked already.
 
 ## 2.2 Layout
 
@@ -97,6 +97,7 @@ The extension folder name is the harnesspm namespace, `dev.harnesspm`. See [13-o
 | `replace` | object | Rule or skill ID → path of what takes that unit's place: a rule file, or a skill folder with its `SKILL.md`. See [3.4](03-resolution.md#34-priority). |
 | `patch` | object | Rule ID → path of a patch that changes some of its sections. See [2.5](#25-rules). |
 | `docs` | string | The folder with the package's docs. See [2.7](#27-docs). |
+| `skills` | string | The folder with the harness's skills, in place of `harness/skills/`, such as `../skills`: the package-root folder that pnpm links too. See [2.4](#skills-that-pnpm-links-too). |
 | `scripts` | object | Script name → script definition. See [05-executables.md](05-executables.md#51-scripts). |
 | `projects` | object | Git remote → folder with units for that repository. Read only in added harnesses. See [07-added.md](07-added.md#72-example). |
 
@@ -107,7 +108,7 @@ Unknown fields inside the extension MUST make `harnesspm check` fail, so typos d
 | Kind | Location | Format | Activation |
 | --- | --- | --- | --- |
 | Rule | `<ns>/rules/*.md` | Markdown with optional frontmatter | Always on, file-scoped, or on demand. See [2.5](#25-rules). |
-| Skill | `skills/<name>/SKILL.md` | [Agent Skills](https://agentskills.io/specification) | The agent loads it when relevant or when asked. |
+| Skill | `skills/<name>/SKILL.md`, or `<name>/SKILL.md` in the folder that `skills` names | [Agent Skills](https://agentskills.io/specification) | The agent loads it when relevant or when asked. |
 | Sub-agent | `<ns>/agents/*.md` | Markdown: `name` and `description` frontmatter, instructions in the body. See [2.6](#26-sub-agents). | The agent starts it. |
 | Doc | The folder named in `docs` | Markdown | Listed in an index. The agent reads a page when needed. |
 | Script | Named in `scripts` | Any executable file in `harness/`, or the package's own [bin](01-overview.md#15-terms) | Run through `harnesspm run`. |
@@ -118,6 +119,22 @@ Unknown fields inside the extension MUST make `harnesspm check` fail, so typos d
 `<ns>` is the extension folder, `dev.harnesspm`. A file or folder that `replace` or `patch` names is not a unit of its own, even inside `rules/` or `skills/`.
 
 An agent picks a skill by its `description`. Say what the skill does, then, after "Use when", the situations and the words people use when they need it. Being picked is likely, not certain. When a skill must run in a situation, also add an always-on rule that names it: "To trace UI text, use the `uikit-text-origin` skill."
+
+### Skills that pnpm links too
+
+pnpm 12.11 and later link the skills in the package-root `skills/` folder of each direct dependency into the agents' skills folders, once a person approves the package with `pnpm approve` ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/implicit-harnesses.md#how-other-tools-use-these-files)). A harness package whose skills should also reach projects without harnesspm keeps them there, and names the folder in `plugin.json`:
+
+```json
+"extensions": { "dev.harnesspm": { "skills": "../skills" } }
+```
+
+1. `skills` is a path from `harness/`, like `docs`. It MUST stay inside the package, and `files` in `package.json` MUST include it.
+2. harnesspm reads the harness's skills only from that folder. A skill left in `harness/skills/` makes `check` fail, and `sync` leaves it out with a warning. A folder there that `replace` names is no skill, so it may stay.
+3. The folder is flat: each skill is `<name>/SKILL.md` in it. pnpm also links skills in group folders, such as `skills/<group>/<name>/`, which a skill's ID can't name, so `check` fails on a folder without a `SKILL.md` that holds skills.
+4. Nothing else changes. A skill's ID is `<plugin name>:skills/<name>`, and `exclude`, `replace`, `why`, the lock and trust work as for a skill in `harness/skills/`. A `replace` may name a folder there too, such as `"../skills/glaze-theme"`, so that pnpm links the replacement as well.
+5. In a project with both tools, each skill gets one link: where pnpm already links the folder that a skill uses, `sync` writes none ([4.3](04-outputs.md#43-project-outputs), note 9).
+6. pnpm links direct dependencies only. A package that the harness `extends` reaches a project without harnesspm only when the project depends on it directly.
+7. An Agent Plugins client reads skills only from `harness/skills/`: the standard fixes where each component lives, and rejects a path that leaves the plugin's folder ([§4.1 and §6.1](https://agent-plugins.org/specification)). So these skills reach pnpm and harnesspm, not a client that reads `harness/` as a plugin. A link `harness/skills → ../skills` can't serve both, because npm leaves links out of the tarball ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/package-managers.md#what-a-package-ships)).
 
 ## 2.5 Rules
 
@@ -220,6 +237,7 @@ Every unit has an ID: `<plugin name>:<kind>/<name>`.
 | `harness/dev.harnesspm/agents/uikit-reviewer.md` | `uikit:agents/uikit-reviewer` |
 | the docs of plugin `uikit` | `uikit:docs` |
 | `permissions.json` of plugin `uikit` | `uikit:permissions` |
+| `skills/uikit-review/` at the package root, in plugin `uikit`, whose `plugin.json` has `"skills": "../skills"` | `uikit:skills/uikit-review` |
 | `skills/react-router/` at the root of `@tanstack/react-router`, which has no harness | `tanstack-react-router:skills/react-router` |
 | the docs that `implicit` names for `next`, which has no harness | `next:docs` |
 
@@ -245,7 +263,8 @@ Commands name scripts and MCP servers in a short form, `<plugin name>:<name>`: `
 - a skill breaks the Agent Skills format;
 - a harnesspm extension field is unknown or has the wrong type;
 - a script has both or neither of `file` and `bin`, its `bin` is not a command in `package.json`, or the bin's file is missing and git does not ignore it ([5.1](05-executables.md#scripts-that-run-a-bin));
-- a path points outside the package, or at a file the npm tarball would not include;
+- a path points outside the package, or at a file the npm tarball would not include, such as a skill outside `harness/` that `files` leaves out;
+- `skills` names a folder that does not exist, `harness/skills/` still has a skill next to it, or the folder has a group folder that holds skills ([2.4](#skills-that-pnpm-links-too));
 - a link in a rule, skill or doc points at a file that will not be published;
 - a docs page in a generated index ([2.7](#27-docs)) has invalid frontmatter;
 - a rule or skill of a [project entry](07-added.md#72-example) breaks these rules, or the entry's `plugin.json` has another `name` than the harness, which `sync` refuses too.

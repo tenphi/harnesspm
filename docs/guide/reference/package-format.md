@@ -77,6 +77,7 @@ harness/
 | `replace` | object | Rule or skill ID → a rule file, or a skill folder with its `SKILL.md`, that takes the unit's place. |
 | `patch` | object | Rule ID → a patch that changes some of its sections. |
 | `docs` | string | The docs folder, relative to `harness/`, inside the package. |
+| `skills` | string | The skills folder, relative to `harness/`, inside the package, in place of `harness/skills/`. `"../skills"` keeps the skills in the package-root folder that pnpm links too. |
 | `scripts` | object | Script name → `{ file, description?, usage?, answers?, allow? }`, or `{ bin, args?, … }` with the same other fields. `file` is a path inside `harness/`. `bin` is the name of a command in the `bin` field of the package's own `package.json`, and `args` go before the caller's arguments, such as `["inspect"]`. `usage` is the arguments and options, which `harnesspm help <plugin>:<script>` prints in the run command; `""` when it takes none. `check` warns about a tool without one. `answers` lists exit codes that are results, not failures, such as `[1]` for "found problems". |
 | `projects` | object | Git remote → a folder with units for that repository. Read only in added harnesses. |
 
@@ -87,7 +88,7 @@ harness/
 | Kind | Location | ID |
 | --- | --- | --- |
 | Rule | `dev.harnesspm/rules/<name>.md` | `acme-ui:rules/<name>` |
-| Skill | `skills/<name>/SKILL.md` | `acme-ui:skills/<name>` |
+| Skill | `skills/<name>/SKILL.md`, or `<name>/SKILL.md` in the folder in `skills` | `acme-ui:skills/<name>` |
 | Sub-agent | `dev.harnesspm/agents/<name>.md` | `acme-ui:agents/<name>` |
 | Docs | The folder in `docs` | `acme-ui:docs` |
 | Script | `scripts` in `plugin.json` | `acme-ui:scripts/<name>` |

@@ -148,6 +148,18 @@ npx -y @harnesspm/cli new agent reviewer   # harness/dev.harnesspm/agents/review
 
 Skills follow the [Agent Skills](https://agentskills.io/specification) format, so they also work without harnesspm. `new` puts the plugin name in front of a skill's name, so names from different packages do not collide. An agent picks a skill by its `description`: say what it does, then "Use when" and the words people use.
 
+pnpm 12.11 and later link the skills in a dependency's root `skills/` folder by themselves, once a person runs `pnpm approve`. To reach those projects too, keep your skills there instead of in `harness/skills/`, and name the folder:
+
+```json
+"extensions": { "dev.harnesspm": { "skills": "../skills" } }
+```
+
+- Add `skills` to `files`. `new skill` then writes there, and `check` validates the folder: one folder per skill, no group folders, and no skill left in `harness/skills/`.
+- For harnesspm nothing else changes: the same IDs, and projects exclude, replace and trust these skills as before. A project with pnpm and harnesspm gets one link per skill.
+- A replacement can live there too, such as `"../skills/acme-colors-theme"`, so that pnpm links your version of the upstream skill.
+- These skills are not in the Agent Plugins plugin that `harness/` is, so a tool that reads `harness/` as a plugin does not find them. The [specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/02-package-format.md#skills-that-pnpm-links-too) has every rule.
+- Projects need a harnesspm version that knows `skills`. An older one warns about the field at every `sync` and links none of these skills. Raise the `@harnesspm/cli` version you depend on, and name it in your changelog.
+
 ## Scripts, hooks and MCP servers
 
 ```shell

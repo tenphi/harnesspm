@@ -4,8 +4,8 @@ import * as path from 'node:path';
 import { parseFrontmatter, stringList } from './frontmatter.ts';
 import { entryFolders, entryPackage } from './added.ts';
 import { discoverExecUnits } from './exec-units.ts';
-import { binTarget, discoverUnits, loadHarnessPackage, NS, ruleMeta, type HarnessPackage, type PackageUnits } from './manifest.ts';
-import { gitIgnoreSource, gitKeeps, HarnessError, isDir, isFile, isInside, isRecord, readJsonIfExists, readText, relativeLinks, relPosix } from './util.ts';
+import { binTarget, discoverUnits, loadHarnessPackage, NS, ruleMeta, skillsFolder, type HarnessPackage, type PackageUnits } from './manifest.ts';
+import { gitIgnoreSource, gitKeeps, HarnessError, isDir, isFile, isInside, isRecord, listDir, readJsonIfExists, readText, relativeLinks, relPosix } from './util.ts';
 
 export interface CheckResult {
   errors: string[];
@@ -42,6 +42,14 @@ function walkFiles(dir: string): string[] {
 function docsFiles(dir: string): string[] {
   const keeps = gitKeeps(dir);
   return walkFiles(dir).filter((file) => keeps(relPosix(dir, file)));
+}
+
+/** Whether a folder holds a SKILL.md up to `depth` levels down, where pnpm looks for skills in group folders. */
+function holdsSkill(folder: string, depth: number): boolean {
+  return depth > 0 && listDir(folder).some((name) => {
+    const child = path.join(folder, name);
+    return isDir(child) && (isFile(path.join(child, 'SKILL.md')) || holdsSkill(child, depth - 1));
+  });
 }
 
 /** A `files` pattern as a test of a path relative to the package root: the path itself, or a folder above it. */
@@ -166,6 +174,18 @@ export function checkHarness(target: string): CheckResult {
     if (!id.includes(':rules/')) errors.push(`patch ${id}: patches work on rules only`);
   }
   if (pkg.ext.docs !== undefined) checkPath('docs', pkg.ext.docs, 'dir');
+  // The folder that `skills` names (spec 2.4). pkg.problems already says when it leaves the package.
+  const ownSkills = skillsFolder(pkg);
+  if (pkg.ext.skills !== undefined && ownSkills !== undefined) {
+    if (!isDir(ownSkills)) errors.push(`skills: ${pkg.ext.skills} does not exist`);
+    // pnpm links skills in group folders too, which a harness skill's ID can't name, so the two would link different skills.
+    for (const name of listDir(ownSkills)) {
+      const folder = path.join(ownSkills, name);
+      if (isDir(folder) && !isFile(path.join(folder, 'SKILL.md')) && holdsSkill(folder, 3)) {
+        errors.push(`${show(folder)}/ has no SKILL.md and holds skills, which pnpm links and harnesspm does not: a harness's skills are flat. Move each one to ${show(ownSkills)}/<name>/.`);
+      }
+    }
+  }
   for (const [name, def] of Object.entries(pkg.ext.scripts)) {
     if (def.bin === undefined) {
       if (!def.file.startsWith('./')) errors.push(`script ${name}: "file" must start with "./"`);
@@ -207,6 +227,12 @@ export function checkHarness(target: string): CheckResult {
   // Judge the docs and links by what ships (spec 2.10). Without `files` to read, by the files git keeps.
   const packed = packs(root);
   const ships = (file: string): boolean => (packed === undefined ? fs.existsSync(file) : packed(relPosix(root, file)));
+  // A skill outside harness/, in the folder that `skills` names or a replacement, ships only when `files` packs it (spec 2.4).
+  const skillDirs = [...units.skills.map((skill) => skill.dir), ...replacedSkills.map((skill) => skill.dir)];
+  for (const dir of new Set(skillDirs)) {
+    const file = path.join(dir, 'SKILL.md');
+    if (isFile(file) && !isInside(pkg.harnessDir, dir) && !ships(file)) errors.push(`${show(file)}: the package does not ship it. Add "${show(path.dirname(dir))}" to "files" in package.json.`);
+  }
   // Docs pages in a generated index (spec 2.7): the index takes their title and description from the frontmatter.
   const docs = units.docs ? (packed === undefined ? docsFiles(units.docs.dir) : walkFiles(units.docs.dir).filter(ships)) : [];
   if (units.docs && !(isFile(path.join(units.docs.dir, 'llms.txt')) && ships(path.join(units.docs.dir, 'llms.txt')))) {
@@ -239,8 +265,8 @@ export function checkHarness(target: string): CheckResult {
     }
   }
 
-  // Links in Markdown and secrets in any file.
-  const scanned = [...walkFiles(pkg.harnessDir), ...docs];
+  // Links in Markdown and secrets in any file, in skills outside harness/ too.
+  const scanned = [...walkFiles(pkg.harnessDir), ...docs, ...skillDirs.flatMap(walkFiles)];
   for (const file of [...new Set(scanned)]) {
     const text = fs.readFileSync(file, 'utf8');
     for (const [pattern, what] of SECRET_PATTERNS) if (pattern.test(text)) warnings.push(`${show(file)} looks like it contains ${what}`);

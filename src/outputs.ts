@@ -387,15 +387,20 @@ export function computePlan(team: Resolution | undefined, full: Resolution, opti
   });
   /**
    * Whether another tool, such as pnpm, already links `folder` into `root` (spec 4.3, note 9). harnesspm's own links
-   * lead through node_modules/.harnesspm/, so they never count, and the next sync removes one that is no longer needed.
+   * never count, and the next sync removes one that is no longer needed: those that lead through
+   * node_modules/.harnesspm/, and those its last sync listed in .git/info/exclude, such as one that an earlier version
+   * wrote.
    */
   const ours = path.join(projectDir, STATE_DIR) + path.sep;
+  let listed: Set<string> | undefined;
   const linkedByOthers = (root: string, folder: string): boolean => {
     const real = realOrSame(folder);
     return listDir(root).some((entry) => {
       const link = path.join(root, entry);
       if (!isSymlink(link)) return false;
       if (path.resolve(root, fs.readlinkSync(link)).startsWith(ours)) return false;
+      listed ??= new Set(excludedBySync(projectDir).map((rel) => path.join(projectDir, rel)));
+      if (listed.has(link)) return false;
       return realOrSame(link) === real;
     });
   };
@@ -579,6 +584,13 @@ export function computePlan(team: Resolution | undefined, full: Resolution, opti
     if (isUserLevel(skill.pkg)) continue;
     const added = skill.pkg.layer === 'added';
     if (!added && !team) continue;
+    // One link per skill: pnpm links the root skills of a package that a person approved by itself, a harness's too, and
+    // so a replacement that a package keeps there (spec 4.3, note 9). Only a dependency's folder is looked up: harnesspm's
+    // own link to it leads through node_modules/.harnesspm/, so it never counts as another tool's. pnpm's link leads to
+    // the files as they are, which the person approved in pnpm, so a skill it links everywhere needs no copy here.
+    const lookUp = !added && tools.stablePath(skill.dir) !== undefined;
+    const into = roots.filter((root) => !(lookUp && linkedByOthers(root, skill.dir)));
+    if (into.length === 0) continue;
     let target = added ? skill.dir : stable(skill.dir);
     const author = skillAuthor(skill);
     const narrow = author !== undefined && !trust(author).trusted;
@@ -587,11 +599,7 @@ export function computePlan(team: Resolution | undefined, full: Resolution, opti
       if (copy === null) continue;
       if (copy !== undefined) target = copy;
     }
-    for (const root of roots) {
-      // One link per skill: pnpm links an approved package's root skills by itself (spec 3.8, rule 9).
-      if (skill.pkg.implicit && !skill.replacedBy && linkedByOthers(root, skill.original)) continue;
-      addLink(path.join(root, skill.name), target, added ? addedExcludes : teamExcludes);
-    }
+    for (const root of into) addLink(path.join(root, skill.name), target, added ? addedExcludes : teamExcludes);
   }
 
   // `root` is the real path, as the agent names files in its tool calls, for Claude Code's `if` conditions (spec 5.2).
