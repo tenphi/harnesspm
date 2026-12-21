@@ -1,7 +1,7 @@
 // User-level outputs of added harnesses with user scope (spec 4.4), and the user-level hook.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { caller, harnesspmHome, type AddedHarness } from './added.ts';
+import { caller, harnesspmHome, parseSource, readList, userConfigFile, type AddedHarness } from './added.ts';
 import { applyEntries, desiredEntries, heldEntries, tomlTables, type ExecEntries, type HookGrant } from './exec-outputs.ts';
 import { agentsHome, claudeHome, claudeJsonFile, codexHome } from './homes.ts';
 import { pathTools } from './outputs.ts';
@@ -25,6 +25,11 @@ export { claudeHome, codexHome };
 interface State {
   userLinks: string[];
   claudeDirs: string[];
+  /**
+   * The hook and write access that a run of the agent's model held back in `add` or `remove`, and whether the hook is
+   * wanted there, so that `--no-hook` holds (spec 7.5). A person's run writes them and drops this.
+   */
+  heldSettings?: { hook: boolean };
 }
 
 const stateFile = (): string => path.join(harnesspmHome(), 'state.json');
@@ -33,13 +38,15 @@ function readState(): State {
   const raw = readJsonIfExists(stateFile());
   const data = isRecord(raw) ? raw : {};
   const list = (key: string): string[] => (Array.isArray(data[key]) ? (data[key] as unknown[]).filter((v): v is string => typeof v === 'string') : []);
-  return { userLinks: list('userLinks'), claudeDirs: list('claudeDirs') };
+  const held = data['heldSettings'];
+  return { userLinks: list('userLinks'), claudeDirs: list('claudeDirs'), ...(isRecord(held) ? { heldSettings: { hook: held['hook'] === true } } : {}) };
 }
 
 function writeState(state: State): void {
-  // Other parts of harnesspm keep their own keys in the same file.
+  // Other parts of harnesspm keep their own keys in the same file. `heldSettings` is one of ours: a state without it drops it.
   const raw = readJsonIfExists(stateFile());
-  const data = isRecord(raw) ? raw : {};
+  const data: Record<string, unknown> = isRecord(raw) ? { ...raw } : {};
+  delete data['heldSettings'];
   ensureDir(path.dirname(stateFile()));
   writeIfChanged(stateFile(), `${JSON.stringify({ ...data, ...state }, null, 2)}\n`);
 }
@@ -215,14 +222,81 @@ export function migrateSessionHook(): string[] {
   return changed;
 }
 
+const claudeSettingsFile = (): string => path.join(claudeHome(), 'settings.json');
+const codexHooksFile = (): string => path.join(codexHome(), 'hooks.json');
+
+/** Whether a settings file has harnesspm's `SessionStart` hook, today's or an older one (spec 7.5). */
+function hasSessionHook(file: string): boolean {
+  const data = readJsonIfExists(file);
+  const hooks = isRecord(data) && isRecord(data['hooks']) ? data['hooks'] : {};
+  const groups = (Array.isArray(hooks['SessionStart']) ? hooks['SessionStart'] : []) as HookGroup[];
+  return groups.some((g) => (g.hooks ?? []).some((h) => isHookCommand(h.command)));
+}
+
+/** The folders that `permissions.additionalDirectories` lists in a Claude Code settings file. */
+function additionalDirectories(file: string): string[] {
+  const data = readJsonIfExists(file);
+  const permissions = isRecord(data) && isRecord(data['permissions']) ? data['permissions'] : {};
+  const dirs = permissions['additionalDirectories'];
+  return Array.isArray(dirs) ? dirs.filter((d): d is string => typeof d === 'string') : [];
+}
+
 /**
- * The user-level SessionStart hook and write access to editable working copies (spec 7.5, 8.5).
- * These widen what agents do, so callers check rule 4 first.
+ * The hook and write access as `add` and `remove` leave them (spec 7.5, 8.5): the hook while a harness has user scope,
+ * unless `hook` is false, and write access to the working copy of each editable one.
  */
-export function writeUserSettings(hook: boolean, writableDirs: string[]): string[] {
+function wantedSettings(hook: boolean): { hook: boolean; dirs: string[] } {
+  const list = readList(userConfigFile());
+  const dirs = new Set<string>();
+  for (const spec of list) {
+    const source = parseSource(spec);
+    if (source.editable) dirs.add(source.dir);
+  }
+  return { hook: hook && list.length > 0, dirs: [...dirs].sort() };
+}
+
+/**
+ * After `add` or `remove`: the user-level `SessionStart` hook, unless `hook` is false, and write access to editable working
+ * copies (spec 7.5, 8.5). They widen what agents do, so a run of the agent's model only records them as held (spec 6.2,
+ * rule 4). `sync`, `status` and `doctor` list what they add, and a person's `sync` or `approve`, or a hook run, writes them.
+ */
+export function changeUserSettings(hook: boolean): string[] {
+  if (caller() === 'model') {
+    writeState({ ...readState(), heldSettings: { hook } });
+    return [];
+  }
+  return writeUserSettings(wantedSettings(hook));
+}
+
+/** Whether `remove` keeps the hook: when it is there or held. A person who declined it with `--no-hook` stays without. */
+export function hookKept(): boolean {
+  return readState().heldSettings?.hook === true || hasSessionHook(claudeSettingsFile()) || hasSessionHook(codexHooksFile());
+}
+
+/** What the held hook and write access would add, one entry each, for "Waiting for a person". */
+export function heldUserSettings(): string[] {
+  const held = readState().heldSettings;
+  if (!held) return [];
+  const wanted = wantedSettings(held.hook);
+  const dirs = additionalDirectories(claudeSettingsFile());
+  return [
+    ...(wanted.hook && !hasSessionHook(claudeSettingsFile()) ? ['Claude Code hook: harnesspm update at session start'] : []),
+    ...(wanted.hook && !hasSessionHook(codexHooksFile()) ? ['Codex hook: harnesspm update at session start'] : []),
+    ...wanted.dirs.filter((d) => !dirs.includes(d)).map((d) => `write access to ${d}`),
+  ];
+}
+
+/** A person's run writes the hook and write access that a model run held back, as the person's own `add` or `remove` would. */
+export function writeHeldUserSettings(): string[] {
+  const held = readState().heldSettings;
+  return held ? writeUserSettings(wantedSettings(held.hook)) : [];
+}
+
+/** Writes the user-level hook and write access, and drops what a model run held (spec 7.5, 8.5). */
+function writeUserSettings({ hook, dirs: writableDirs }: { hook: boolean; dirs: string[] }): string[] {
   const changed: string[] = [];
   const state = readState();
-  const claudeSettings = path.join(claudeHome(), 'settings.json');
+  const claudeSettings = claudeSettingsFile();
   const didClaude = editJson(claudeSettings, (data) => {
     const hooks = isRecord(data['hooks']) ? data['hooks'] : {};
     setSessionHook(hooks, hook);
@@ -238,7 +312,7 @@ export function writeUserSettings(hook: boolean, writableDirs: string[]): string
     else delete data['permissions'];
   });
   if (didClaude) changed.push(claudeSettings);
-  const codexHooks = path.join(codexHome(), 'hooks.json');
+  const codexHooks = codexHooksFile();
   if (hook || exists(codexHooks)) {
     const didCodex = editJson(codexHooks, (data) => {
       const hooks = isRecord(data['hooks']) ? data['hooks'] : {};
@@ -247,6 +321,6 @@ export function writeUserSettings(hook: boolean, writableDirs: string[]): string
     });
     if (didCodex) changed.push(codexHooks);
   }
-  writeState({ ...state, claudeDirs: writableDirs });
+  writeState({ userLinks: state.userLinks, claudeDirs: writableDirs });
   return changed;
 }

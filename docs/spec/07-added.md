@@ -111,7 +111,8 @@ Both files have one field:
 - Claude Code uses what the hook writes in the same session: a `CLAUDE.local.md` and a `.claude/settings.local.json` written by a `SessionStart` hook were both read in cloud sessions.
 - Codex asks the person to review a new hook once, in `/hooks`.
 - `--no-hook` skips the hook. Project entries then apply only where `harnesspm sync` runs, and new commits only when you run `update`.
-- `harnesspm remove` takes the hook away with the last harness with user scope.
+- `harnesspm remove` keeps the hook as it is, so a hook declined with `--no-hook` stays away. It takes the hook away with the last harness with user scope.
+- **When the agent's model runs `add` or `remove`**, the hook and write access ([8.5](08-improving.md#85-access)) wait for a person ([06-trust.md](06-trust.md#62-trusting-a-package), rule 4). harnesspm records them in `~/.harnesspm/state.json`, with whether the hook is wanted. `sync`, `status` and `doctor` list what they add under "Waiting for a person", with the other entries that an agent cannot grant and the person's step, `approve`. A person's `sync` or `approve`, a setup script or a hook run writes them, as the person's own `add` or `remove` would.
 
 ## 7.6 Keeping the project clean
 

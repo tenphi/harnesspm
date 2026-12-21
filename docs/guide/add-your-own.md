@@ -39,7 +39,7 @@ To add a harness you have, such as your team's:
 Run `npx -y @harnesspm/cli add <source>` and do what it prints.
 ```
 
-Your agent gets the harness's rules and skills at once. Its hook and tools wait until you run the same `add` in your own terminal ([Add one](#add-one)).
+Your agent gets the harness's rules and skills at once. Its hook and tools wait until you run `npx -y @harnesspm/cli approve` in your own terminal. `status` lists them until then ([Add one](#add-one)).
 
 To start a harness of your own, in a new folder:
 
