@@ -183,12 +183,17 @@ export function writeIfChanged(file: string, content: string): boolean {
 /** Creates or updates a relative symbolic link. Returns true when it changed the link. */
 export function linkIfChanged(linkPath: string, target: string): boolean {
   const relTarget = path.relative(path.dirname(linkPath), target) || '.';
+  let stat: fs.Stats | undefined;
   try {
-    if (fs.lstatSync(linkPath).isSymbolicLink() && fs.readlinkSync(linkPath) === relTarget) return false;
-    fs.rmSync(linkPath, { recursive: false, force: true });
+    stat = fs.lstatSync(linkPath);
   } catch {
     // The link does not exist yet.
   }
+  if (stat?.isSymbolicLink()) {
+    if (fs.readlinkSync(linkPath) === relTarget) return false;
+    // unlink, not rm: Node.js 24.7.0's rmSync refuses a link to a folder as a folder, which left the old link in place.
+    fs.unlinkSync(linkPath);
+  } else if (stat) fs.rmSync(linkPath, { recursive: false, force: true });
   ensureDir(path.dirname(linkPath));
   fs.symlinkSync(relTarget, linkPath, 'dir');
   return true;

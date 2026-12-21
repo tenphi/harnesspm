@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import fsModule from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { linkIfChanged } from '../src/util.ts';
 import { installPackage, isLink, PLUGIN_SCHEMA, project, read, run, runWith, skill, writeFiles } from './helpers.ts';
 
 const TASTY_RULES = {
@@ -285,7 +288,8 @@ function patchingChain(): { dir: string; moveUikit: (storeFolder: string) => voi
     const target = path.join(dir, 'node_modules/.pnpm', storeFolder, 'node_modules/@cube-dev/ui-kit');
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.renameSync(fs.realpathSync(link), target);
-    fs.rmSync(link, { force: true });
+    // A first move leaves nothing there, a later one a link. unlink, not rm: Node.js 24.7.0's rmSync refuses a link to a folder.
+    if (fs.lstatSync(link, { throwIfNoEntry: false })) fs.unlinkSync(link);
     fs.symlinkSync(target, link);
   };
   return { dir, moveUikit, key: '@cube-dev/ui-kit/harness/dev.harnesspm/state-maps.patch.md' };
@@ -704,6 +708,30 @@ test('a skill that is gone is unlinked on the next sync; a person\'s own skill i
   assert.ok(!fs.existsSync(path.join(dir, '.claude/skills/uikit-review')));
   assert.ok(fs.existsSync(path.join(dir, '.claude/skills/my-own/SKILL.md')));
   assert.ok(!read(dir, '.git/info/exclude').includes('uikit-review'));
+});
+
+test('a link to a folder moves to another target, also where rmSync refuses a link to a folder, as Node.js 24.7.0 does', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'harnesspm-link-'));
+  const link = path.join(dir, 'current');
+  for (const name of ['a', 'b', 'c']) fs.mkdirSync(path.join(dir, name));
+  fs.symlinkSync('a', link, 'dir');
+  assert.equal(linkIfChanged(link, path.join(dir, 'b')), true);
+  assert.equal(fs.readlinkSync(link), 'b');
+  assert.equal(linkIfChanged(link, path.join(dir, 'b')), false, 'a link that points there already stays');
+
+  // Node.js 24.7.0 throws "Path is a directory" from rmSync on a link to a folder.
+  const rmSync = fsModule.rmSync;
+  t.after(() => {
+    fsModule.rmSync = rmSync;
+    syncBuiltinESMExports();
+  });
+  fsModule.rmSync = (target, options) => {
+    if (fs.lstatSync(target).isSymbolicLink()) throw Object.assign(new Error(`Path is a directory: ${String(target)}`), { code: 'ERR_FS_EISDIR' });
+    rmSync(target, options);
+  };
+  syncBuiltinESMExports();
+  assert.equal(linkIfChanged(link, path.join(dir, 'c')), true);
+  assert.equal(fs.readlinkSync(link), 'c');
 });
 
 test('a project below the git root anchors its excludes at the git root, in a section of its own', () => {
