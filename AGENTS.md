@@ -15,7 +15,7 @@ Instructions for agents and people who work on this repository.
 
 ## @tenphi/glaze (via @tenphi/cookbook)
 
-- Always-on rule: Glaze colors — Where colors come from, Checking a theme. Read it with `help @tenphi/glaze` (glaze:rules/colors)
+- Always-on rule: Glaze colors — Where colors come from, Checking a theme, Colors at runtime. Read it with `help @tenphi/glaze` (glaze:rules/colors)
 - Docs: .harnesspm/docs/glaze/llms.txt (glaze:docs)
 
 ## @tenphi/tasty (via @tenphi/cookbook)
@@ -27,6 +27,11 @@ Instructions for agents and people who work on this repository.
 
 - Always-on rule: Cookbook site — Site files, Styling, Checking a site. Read it with `help @tenphi/cookbook` (cookbook:rules/usage)
 - Docs: .harnesspm/docs/cookbook/llms.txt (cookbook:docs)
+
+## @uniaria/core
+
+- Always-on rule: UniAria components — Using a component, Writing your own. Read it with `help @uniaria/core` (uniaria:rules/usage)
+- Docs: .harnesspm/docs/uniaria/llms.txt (uniaria:docs)
 
 ## yaml (no harness)
 

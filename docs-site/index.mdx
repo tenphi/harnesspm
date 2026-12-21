@@ -1,185 +1,76 @@
 ---
 title: harnesspm
-description: Harness management for npm packages. A library ships rules, docs, skills and tools for coding agents in its npm package, and harnesspm gives them to Claude Code and Codex on every install.
+description: Sync agent rules, docs, skills and tools from your npm packages to Claude Code and Codex, at the versions you install.
 template: splash
 hero:
-  title: Harness management for npm packages.
-  tagline: A harness is the set of rules, docs, skills and tools that a coding agent needs to use a library well. A library ships it in its npm package. harnesspm gives it to Claude Code and Codex on every install, for the version you installed.
+  title: Ship context with your code.
+  tagline: harnesspm gives Claude Code and Codex the rules, docs, skills and tools for the exact versions of the npm packages you install.
   actions:
     - text: Get started
       link: /guides/setup
       variant: primary
-    - text: Share from your library
-      link: /guides/share
-      variant: secondary
 ---
 
-import { Card, CardGrid, CodeGroup } from '@tenphi/cookbook/components';
-import Flow from './components/Flow.astro';
 import ManagedBlock from './components/ManagedBlock.astro';
 import Terminal from './components/Terminal.astro';
-import harnesspmPackage from '../package.json';
-import start from './examples/start.txt?raw';
 import whyColorsUsage from './examples/why-colors-usage.txt?raw';
 
-<CodeGroup
-  label="Set up harnesspm in a project"
-  items={[
-    { label: 'Command', language: 'shell', code: 'npx -y @harnesspm/cli init' },
-    { label: 'Ask your agent', language: 'text', code: 'Run `npx -y @harnesspm/cli init` in this project and do what it prints.' },
-  ]}
-/>
+## Start with your project
 
-Run it once in a project, or ask your agent to. `init` installs harnesspm and makes every install run `harnesspm sync`, which updates what your agents read. Then it says what to commit, and which tools wait for your trust.
+Run `npx -y @harnesspm/cli init` once in your project, or [ask your agent to set it up](/guides/setup#ask-your-agent). Then every full install runs `harnesspm sync`. When a library changes its rules, the update comes with the package.
 
-## Your agent doesn't know your libraries
+<details>
+<summary>What does my agent see?</summary>
 
-Without help, an agent in your project guesses how your libraries work, or it remembers an older version. Today the fix is manual:
+A library’s **harness** is the set of rules, docs, skills and tools it ships for coding agents. The short version goes into `AGENTS.md`. Your agent can look up the rest when it needs it.
 
-- Teams paste rules into `AGENTS.md`, and the rules drift away from the code.
-- A library can put docs in its package, but nothing points the agent at them.
-- Each agent reads its own files: `CLAUDE.md` and `.claude/` for Claude Code, `.codex/` for Codex.
-- A library that builds on another one copies the upstream rules, and the copies go stale.
-
-## How it works
-
-A library writes its harness once, and every project that installs the library gets it.
-
-<Flow />
-
-A dependency that ships skills or docs without a harness works too, once you [list it in `implicit`](/guides/use#packages-without-a-harness).
-
-## What your agent sees
-
-Your agent gets short, current instructions, and you can trace each one to its source.
-
-The examples on this site use one app. It depends on `@acme/ui`, a design system built on `@acme/colors` and `@acme/styles`. The packages are made up, and the output is real.
-
-Each rule, docs index or script is a **unit** with an ID, such as `acme-colors:rules/usage`. The managed block that harnesspm writes into `AGENTS.md` names the unit behind every line:
+The example app uses fictional packages and real CLI output. It installs only `@acme/ui`, which passes on the harnesses of `@acme/colors` and `@acme/styles`.
 
 <ManagedBlock marks={{ '- Always-on rule: Acme Colors — Where colors come from, Contrast. Read it with `help @acme/colors` (acme-colors:rules/usage)': 'patched by acme-ui' }} />
 
-The app depends only on `@acme/ui`. `@acme/colors` comes through it, and a patch from `@acme/ui` rewrites the first section of its rule for apps on `@acme/ui`. Lines marked `…` are cut here.
+`CLAUDE.md` imports `AGENTS.md` so both agents get the same instructions. See [what each agent gets](/guides/use#what-your-agents-get) and [which files to commit](/guides/setup#2-commit-what-init-lists).
 
-Each rule, docs index and tool is one line, and skills load when needed, so the always-on text stays small. The commands at the top tell the agent how to get the rest: `help @acme/colors` prints that package's rules, with the patch applied, and `help acme-ui:tokens` prints a tool's usage. `npx -y @harnesspm/cli status` shows the size.
+</details>
 
-## Upgrade the package, upgrade the rules
+<details>
+<summary>What happens when I upgrade a package?</summary>
 
-Your agent's knowledge of a library updates when the library does. Rules, docs and tools come from the version in `node_modules`. Nothing is copied, so nothing drifts. The managed block and the lock are committed, so the pull request shows what changed. Here is an upgrade of `@acme/ui` from 4.2.0 to 4.3.0, which changed only its `tokens` script, so only the lock changed:
+The rules and docs follow the version in your project. Changes to `AGENTS.md` and `harnesspm.lock.json` show up in the pull request. Run `npx -y @harnesspm/cli diff` to [review the changes](/guides/use#upgrades) before merging.
 
-<CodeGroup
-  label="An upgrade in review"
-  items={[
-    {
-      label: 'harnesspm.lock.json',
-      language: 'diff',
-      code: '     "@acme/ui": {\n-      "version": "4.2.0",\n+      "version": "4.3.0",\n       "plugin": "acme-ui"\n …\n     "acme-ui:scripts/tokens": {\n       "kind": "scripts",\n-      "hash": "54ba39c0298593bc"\n+      "hash": "45e6351947d862a9"\n     }',
-    },
-  ]}
-/>
+</details>
 
-## Libraries pass on what they build on
+<details>
+<summary>Can I change a rule for my team?</summary>
 
-A library passes on the harness of the libraries it builds on, adapted for its users. `@acme/ui` does this with two fields in its `harness/plugin.json`:
+Yes. Patch one section, replace the rule or exclude it. Each line in `AGENTS.md` ends with an ID. Use it with `why` to trace a rule back to its source.
 
-```json
-"extensions": {
-  "dev.harnesspm": {
-    "extends": ["@acme/colors", "@acme/styles"],
-    "patch": {
-      "acme-colors:rules/usage": "./dev.harnesspm/patches/acme-colors-usage.patch.md"
-    }
-  }
-}
-```
-
-- `extends` gives every app on `@acme/ui` the harness of both packages, in the versions that `@acme/ui` uses.
-- `patch` changes one section of the colors rule and keeps the rest.
-
-So an app that installs only `@acme/ui` gets the rules, docs, skills and tools of all three packages.
-
-## One source for Claude Code and Codex
-
-You keep one copy of each instruction, not one per agent. Write a rule, skill, sub-agent or hook once. Each agent gets it in its own files: the managed block in `AGENTS.md` for both, `.claude/` for Claude Code, `.codex/` and `.agents/skills/` for Codex. Other agents that read `AGENTS.md` and `.agents/skills/` get the portable parts. See [every file harnesspm writes](https://github.com/tenphi/harnesspm/blob/main/docs/spec/04-outputs.md).
-
-This works before any library ships a harness:
-
-- **Your project.** `npx -y @harnesspm/cli new rule usage` starts a `harness/` folder in your repository.
-- **All your repositories.** Publish shared rules as a harness-only package, and add it as a dev dependency in each.
-
-## You decide what applies and what runs
-
-Your project has the last word on every unit. One `harnesspm.json` holds your changes and your trust:
-
-```json
-{
-  "patch": {
-    "acme-colors:rules/usage": "./harnesspm/patches/acme-colors-usage.patch.md"
-  },
-  "exclude": ["acme-styles:hooks/check-edit"],
-  "trust": {
-    "@acme/ui": true,
-    "@acme/styles": true,
-    "@acme/colors": "pin"
-  }
-}
-```
-
-- A **patch** changes one section of a rule and keeps the rest. When an upgrade changes that section, `sync` warns you. **exclude** drops a unit or a whole package. **replace** swaps a unit for your own file.
-- Rules, docs and skills work at once. Scripts, hooks and MCP servers run only for packages you trust: `npx -y @harnesspm/cli approve` asks you about each. Trusting `@acme/ui` does not trust `@acme/colors`.
-- `"pin"` keeps a new version's tools off until you run `npx -y @harnesspm/cli approve`.
-- When an agent runs harnesspm, new hooks, MCP servers and allow rules wait until a person reviews and merges them.
-- Rules are instructions to your agent. Review their changes in the pull request, like code.
-
-`why` shows where any unit comes from and every change made to it. Here, the colors rule has a patch from `@acme/ui` and the app's own:
+In the example app, both the library and the project [patch the same rule](/guides/change-upstream#patch-a-few-sections-of-a-rule).
 
 <Terminal command="npx -y @harnesspm/cli why acme-colors:rules/usage" output={whyColorsUsage} fields />
 
-Agents run the same command. The `harnesspm-improve` skill takes them from `why` to a change saved the way the unit's owner asks.
+</details>
 
-## Bring your own rules to every repository
+<details>
+<summary>Who decides which tools can run?</summary>
 
-Your team's and your own way of working can follow you into every repository, without a commit. `add` puts a harness on top of the repository's, on your machine:
+You do. Rules, docs and skills work at once. Scripts, hooks and MCP servers wait until you [trust their package](/guides/trust). You can pin that decision to one version and review the next release before its tools run.
 
-```shell
-npx -y @harnesspm/cli add \
-  github:<owner>/<repo>
-```
+</details>
 
-It applies in every repository on your machine, and one line in a setup script brings it to Claude Code cloud sessions. `npx -y @harnesspm/cli doctor` checks that its files stay out of git. [Add your own harness](/guides/add-your-own) shows how to start one.
+<details>
+<summary>What if my libraries don’t ship a harness?</summary>
 
-## Start where you are
+You can [use docs and skills from a package](/guides/use#packages-without-a-harness) or [ship your own rules](/guides/share#the-smallest-harness). Your [personal harness](/guides/add-your-own) follows you across repositories and stays out of Git.
 
-Every task starts with one command. In any folder, `npx -y @harnesspm/cli` says what the folder is and names the command for each task, and that command prints the next step:
-
-<Terminal command="npx -y @harnesspm/cli" output={start.replaceAll('{version}', harnesspmPackage.version)} />
-
-<CardGrid>
-  <Card title="Use" href="/guides/setup">
-    Your project gets the harness of its dependencies. One command, then every install keeps it current.
-  </Card>
-  <Card title="Share" href="/guides/share">
-    Your library ships rules, docs, skills and tools in its npm package, and passes on the harness of the libraries it builds on.
-  </Card>
-  <Card title="Add your own" href="/guides/add-your-own">
-    Your team's or your own workflow, notes and skills, on top of any repository and never committed.
-  </Card>
-</CardGrid>
-
-You say what you want, and your agent does the steps. Each of these guides opens with a one-line prompt to give your agent, then has every step, for your agent and for you.
-
-Every format, rule and command is in [the specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/README.md), on GitHub. It also ships in the npm package, so your agents read the version you installed.
+</details>
 
 ## In real projects
 
-These projects ship a harness. Read them as working examples:
+- [Tasty ↗](https://github.com/tenphi/tasty/tree/main/harness) Style rules, docs and tools to check the styles an agent writes.
+- [Glaze ↗](https://github.com/tenphi/glaze/tree/main/harness) A skill that walks an agent through building a color theme.
+- [eslint-plugin-tasty ↗](https://www.npmjs.com/package/@tenphi/eslint-plugin-tasty) A hook that checks styles after an edit.
+- [Cube UI Kit ↗](https://github.com/cube-js/cube-ui-kit/tree/main/harness) A design system that adapts all three harnesses for its components.
+- [harnesspm ↗](https://github.com/tenphi/harnesspm/tree/main/harness) The specification, rules and skills that ship with the CLI.
+- [myness-example ↗](https://github.com/tenphi/myness-example) A personal harness you can copy and adapt.
 
-- [Glaze](https://github.com/tenphi/glaze), a color toolkit: a rule, docs, a skill and scripts.
-- [Tasty](https://github.com/tenphi/tasty), a styling library: a rule, docs and a script.
-- [eslint-plugin-tasty](https://www.npmjs.com/package/@tenphi/eslint-plugin-tasty), the lint plugin for Tasty: a rule, docs, a script and a hook.
-- [Cube UI Kit](https://github.com/cube-js/cube-ui-kit/pull/1643), a design system that passes on all three. Its harness is a pull request for now.
-- [harnesspm](https://github.com/tenphi/harnesspm/tree/main/harness) itself: two rules, three skills and the specification as docs.
-
-harnesspm started with these packages. The [motivating case](https://github.com/tenphi/harnesspm/blob/main/docs/research/motivating-case.md) shows the manual work it replaced there. In [a recorded run](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#claude-code), Claude Code used UI Kit's docs and tools for a task that named none of them.
-
-For a harness of your own, start from [myness-example](https://github.com/tenphi/myness-example), a personal harness to copy: rules, a skill, notes, an entry for one repository, and a store that keeps your skills' data on its own branch.
+Read [the story behind harnesspm](https://github.com/tenphi/harnesspm/blob/main/docs/research/motivating-case.md) or [see how Claude Code used UI Kit’s docs and tools](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#claude-code) on a real task.

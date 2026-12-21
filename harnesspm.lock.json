@@ -6,28 +6,34 @@
       "project": true
     },
     "@tenphi/cookbook": {
-      "version": "0.34.1",
+      "version": "0.35.4",
       "plugin": "cookbook",
-      "resolved": "https://registry.npmjs.org/@tenphi/cookbook/-/cookbook-0.34.1.tgz",
-      "integrity": "sha512-1CNTKucxqB51pB58eGtPGyeaHGX/RFKdBqFo/0UXWxiE3Hm+qoA7JsGl7jWdRi21RcKIHfSzoWWVK1BvbJrnMQ=="
+      "resolved": "https://registry.npmjs.org/@tenphi/cookbook/-/cookbook-0.35.4.tgz",
+      "integrity": "sha512-+Y5cuO0Wp6cRRdS3ZFUWhZFKdOPPIfI6UVDrucnr8yI4xZ8liChdO11fJ+c0JAihJvb5IsmjylTAr2KS9J2+Jw=="
     },
     "@tenphi/eslint-plugin-tasty": {
-      "version": "1.21.3",
+      "version": "1.26.0",
       "plugin": "tasty-lint",
-      "resolved": "https://registry.npmjs.org/@tenphi/eslint-plugin-tasty/-/eslint-plugin-tasty-1.21.3.tgz",
-      "integrity": "sha512-LVH2iFapiJSbYHg9TEss2N7ZrEbUhrFHvnCOcNfAj/BD3DSd/W0CXg+jIfbs+4UdAyJw5kQTpiSQTb+LnVqMMQ=="
+      "resolved": "https://registry.npmjs.org/@tenphi/eslint-plugin-tasty/-/eslint-plugin-tasty-1.26.0.tgz",
+      "integrity": "sha512-KDn/P0U55+pmQ+tcH06lbQ/v/IroW+8pBLtkKhvC4SV0pynfKwHS+/9qas13wXBGxdctXKZx/1FyPYK58Nf9pg=="
     },
     "@tenphi/glaze": {
-      "version": "3.2.0",
+      "version": "3.5.2",
       "plugin": "glaze",
-      "resolved": "https://registry.npmjs.org/@tenphi/glaze/-/glaze-3.2.0.tgz",
-      "integrity": "sha512-KcI9hpEeBQtf5Yy93KwQ+APrPPO3a8/HHXSVeRmuqCLhAo1SSjVBpZX5HGzDFPczAwqCbu9/fWYjxVVLY658dQ=="
+      "resolved": "https://registry.npmjs.org/@tenphi/glaze/-/glaze-3.5.2.tgz",
+      "integrity": "sha512-O+EvUJp9qE7jIAQ7LLXeBUqaer4mKvbKTtFe0fmByEGpZD3YEA4j3GvhK8V77bzYaCz5PnzRLO+wm1CumoDiiA=="
     },
     "@tenphi/tasty": {
-      "version": "3.19.2",
+      "version": "3.26.1",
       "plugin": "tasty",
-      "resolved": "https://registry.npmjs.org/@tenphi/tasty/-/tasty-3.19.2.tgz",
-      "integrity": "sha512-/ZYcAgC955SXmXvz7qkWA8KqQ7NOaclonvZzFrlKvlZbyUpXW7nqgCaaV6ejSe+tH8jdYxlkBsdtLmrxsSa92w=="
+      "resolved": "https://registry.npmjs.org/@tenphi/tasty/-/tasty-3.26.1.tgz",
+      "integrity": "sha512-mG0MTb/VnFwH7SNQMfuFt6HQHFOyH8uE2i1hC26ZW8pTfeOFxdNm/rc/h4yYatkRYoCoyfdGIWaddrAv902Wpg=="
+    },
+    "@uniaria/core": {
+      "version": "0.18.1",
+      "plugin": "uniaria",
+      "resolved": "https://registry.npmjs.org/@uniaria/core/-/core-0.18.1.tgz",
+      "integrity": "sha512-1lt2rst2NROtmxoKcf+Vz4D6k/diXoRe4jCigxqbbThTd8W9Bo2LP5jEDkXjC5xx9yhCBNXFUsV+pzoYVTMvJw=="
     },
     "yaml": {
       "version": "2.9.1",
@@ -40,35 +46,47 @@
   "units": {
     "cookbook:docs": {
       "kind": "docs",
-      "hash": "b0d69e54f51e7da8"
+      "hash": "80b944615365ae98"
     },
     "cookbook:rules/usage": {
       "kind": "rules",
       "hash": "da5b637fb99cec32"
     },
+    "cookbook:scripts/check-build": {
+      "kind": "scripts",
+      "hash": "58bae62c497a3589"
+    },
+    "cookbook:scripts/doctor": {
+      "kind": "scripts",
+      "hash": "105654a9343e4258"
+    },
     "glaze:docs": {
       "kind": "docs",
-      "hash": "01faa2a9664b0f07"
+      "hash": "a4be17e936eb7d89"
     },
     "glaze:rules/colors": {
       "kind": "rules",
-      "hash": "15fa5385fe652e48"
+      "hash": "37d38c99de0a92ae"
+    },
+    "glaze:scripts/audit": {
+      "kind": "scripts",
+      "hash": "82480927b18e12c4"
     },
     "glaze:scripts/color": {
       "kind": "scripts",
-      "hash": "83a0a05025c783ae"
+      "hash": "0ddc819e2f48ac8c"
     },
     "glaze:scripts/contrast": {
       "kind": "scripts",
-      "hash": "0f19c41b5b03c811"
+      "hash": "5264f96e9f443476"
     },
     "glaze:scripts/inspect": {
       "kind": "scripts",
-      "hash": "b01aa78b18b19580"
+      "hash": "853b61f3e935516f"
     },
     "glaze:skills/glaze-theme": {
       "kind": "skills",
-      "hash": "6e582a1e4ec20240"
+      "hash": "890ab7100cedddac"
     },
     "harnesspm:docs": {
       "kind": "docs",
@@ -96,7 +114,7 @@
     },
     "tasty-lint:docs": {
       "kind": "docs",
-      "hash": "50acc956f953f5c8"
+      "hash": "69a6e1c7b0ced73a"
     },
     "tasty-lint:hooks/check-edit": {
       "kind": "hooks",
@@ -104,27 +122,47 @@
     },
     "tasty-lint:rules/usage": {
       "kind": "rules",
-      "hash": "872e87965e9f0635"
+      "hash": "e9be3369b67fa442"
     },
     "tasty-lint:scripts/check": {
       "kind": "scripts",
-      "hash": "3eb16188031919f9"
+      "hash": "b920fa99d648a3a3"
     },
     "tasty-lint:scripts/check-edit": {
       "kind": "scripts",
-      "hash": "2e2b9a26fbbe5ec9"
+      "hash": "b57e2ea2c8aa98ef"
     },
     "tasty:docs": {
       "kind": "docs",
-      "hash": "ef7f2b98d4db3107"
+      "hash": "3744d001e8cf2a92"
     },
     "tasty:rules/usage": {
       "kind": "rules",
-      "hash": "4dcb59226237ea9e"
+      "hash": "3dcf366e74d9c37f"
+    },
+    "tasty:scripts/config": {
+      "kind": "scripts",
+      "hash": "e5fdabe15dcdc2f1"
+    },
+    "tasty:scripts/config-sync": {
+      "kind": "scripts",
+      "hash": "ab29e0a2f0f24435"
     },
     "tasty:scripts/styles": {
       "kind": "scripts",
-      "hash": "81cc5cdaf184d3e4"
+      "hash": "e3fb60fab13dfab9"
+    },
+    "uniaria:docs": {
+      "kind": "docs",
+      "hash": "420a17e7fdb47897"
+    },
+    "uniaria:rules/usage": {
+      "kind": "rules",
+      "hash": "d8f70bf85a7d61b8"
+    },
+    "uniaria:skills/uniaria-build": {
+      "kind": "skills",
+      "hash": "08f5a507f0834f3d"
     },
     "yaml:docs": {
       "kind": "docs",
@@ -134,7 +172,7 @@
   "patches": {
     "cookbook:rules/usage": {
       "harnesspm/patches/cookbook-usage.patch.md": {
-        "Checking a site": "8c07b0302c38534d"
+        "Checking a site": "96cae693e10a98c1"
       }
     },
     "glaze:rules/colors": {
@@ -145,12 +183,12 @@
     },
     "tasty-lint:rules/usage": {
       "@tenphi/cookbook/harness/dev.harnesspm/patches/tasty-lint-usage.patch.md": {
-        "After you change styles": "b5a2a1dc94cb8a0d"
+        "After you change styles": "cd1a972ab5abbe18"
       }
     },
     "tasty:rules/usage": {
       "@tenphi/cookbook/harness/dev.harnesspm/patches/tasty-usage.patch.md": {
-        "Checking styles": "6fc039e8c6929820"
+        "Checking styles": "6a0aea6a533c6cda"
       }
     }
   }

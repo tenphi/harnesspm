@@ -1,61 +1,95 @@
 ---
-/**
- * How a library's harness reaches the agents: harness/ in the npm package →
- * an install runs `harnesspm sync` → the native files agents read.
- *
- *   <Flow />
- *
- * Styles and the names of every part are in ./flow.ts.
- */
 import { HarnessFlow } from './flow.ts';
+import start from '../examples/start.txt?raw';
+import agents from '../examples/app-agents.md?raw';
+import setup from '../../docs/guide/setup.md?raw';
+import pkg from '../../package.json';
 
-const arrow =
-  '<svg data-element="Arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+// Use the same CLI output as the tested setup guide. The last panel stops
+// before the tool line, which appears only after the user trusts @acme/ui.
+const init = setup.split('$ npx -y @harnesspm/cli init\n')[1].split('\n\n')[0];
+const rule = agents.slice(agents.indexOf('## @acme/ui\n')).split('- Tool:')[0].trim();
+const steps = [
+  {
+    key: 'package',
+    label: 'Install a package',
+    short: 'Install',
+    icon: 'M12 2 2.5 7v10L12 22l9.5-5V7L12 2Zm0 10L2.5 7M12 12l9.5-5M12 12v10M7 4.7l9.5 5',
+    heading: 'One package brings three harnesses',
+    description: 'The example app installs @acme/ui. Its harness gives your agent the library’s rules, docs, skills and tools, plus guidance from @acme/colors and @acme/styles.',
+    href: '/guides/share',
+    link: 'Ship a harness',
+    command: 'npx -y @harnesspm/cli',
+    text: start.split('\n\n')[0].replace('{version}', pkg.version),
+  },
+  {
+    key: 'sync',
+    label: 'Sync the harness',
+    short: 'Sync',
+    icon: 'M3 10a9 9 0 0 1 15-5l2 2m0-5v5h-5m6 7a9 9 0 0 1-15 5l-2-2m0 5v-5h5',
+    heading: 'Set it up once',
+    description: 'Run init once in your app. After that, every full install updates the agent files. You review changes in Git and decide which packages can run tools.',
+    href: '/guides/setup',
+    link: 'Set up your project',
+    command: 'npx -y @harnesspm/cli init',
+    text: init,
+  },
+  {
+    key: 'agent',
+    label: 'Guide your agent',
+    short: 'Use',
+    icon: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 9l3 3-3 3m6 0h4',
+    heading: 'Give your agent a starting point',
+    description: 'A short entry in AGENTS.md points to the component rules and docs. When your agent builds a button, it can look up the available components before writing a new one.',
+    href: '/guides/use#what-your-agents-get',
+    link: 'Explore the generated files',
+    command: 'AGENTS.md',
+    text: rule,
+  },
+];
 ---
 
-<HarnessFlow data-not-content="" aria-label="How a library's harness reaches your agents">
-  <div data-element="Step">
-    <span data-element="Eyebrow">1 · In the npm package</span>
-    <p data-element="Title"><code data-element="Code">harness/</code> folder</p>
-    <ul data-element="List">
-      <li data-element="Item">Rules and docs</li>
-      <li data-element="Item">Skills and sub-agents</li>
-      <li data-element="Item">Scripts, hooks and MCP servers</li>
-      <li data-element="Item"><span><code data-element="Code">extends</code> for the packages it builds on</span></li>
-    </ul>
-  </div>
-
-  <div data-element="Link">
-    <Fragment set:html={arrow} />
-    <span data-element="LinkLabel">npm install</span>
-  </div>
-
-  <div data-element="Step">
-    <span data-element="Eyebrow">2 · On every install</span>
-    <p data-element="Title"><code data-element="Code">harnesspm sync</code></p>
-    <ul data-element="List">
-      <li data-element="Item">Finds the harness of each installed version</li>
-      <li data-element="Item"><span>Follows <code data-element="Code">extends</code> chains</span></li>
-      <li data-element="Item">Applies your patches and exclusions</li>
-      <li data-element="Item">Turns on tools only for trusted packages</li>
-    </ul>
-  </div>
-
-  <div data-element="Link">
-    <Fragment set:html={arrow} />
-    <span data-element="LinkLabel">writes</span>
-  </div>
-
-  <div data-element="Step">
-    <span data-element="Eyebrow">3 · In your project</span>
-    <p data-element="Title">Native files</p>
-    <ul data-element="List">
-      <li data-element="Item"><span><code data-element="Code">AGENTS.md</code> <code data-element="Code">CLAUDE.md</code></span> <span data-element="Note">both agents · committed</span></li>
-      <li data-element="Item"><code data-element="Code">.claude/</code> <span data-element="Note">Claude Code · per machine</span></li>
-      <li data-element="Item"><span><code data-element="Code">.codex/</code> <code data-element="Code">.agents/</code></span> <span data-element="Note">Codex · per machine</span></li>
-      <li data-element="Item"><code data-element="Code">harnesspm.lock.json</code> <span data-element="Note">for review · committed</span></li>
-    </ul>
-  </div>
-
-  <figcaption data-element="Caption">Only <code data-element="Code">AGENTS.md</code>, <code data-element="Code">CLAUDE.md</code> and the lock are committed, so a pull request shows every change. The rest stays on each machine, out of git.</figcaption>
+<HarnessFlow id="how-it-works" data-not-content="">
+  <hp-tabs>
+    <div data-uni="tabs">
+      <div data-element="List" aria-label="How harnesspm works">
+        {steps.map(({ key, label, short, icon }) => (
+          <button type="button" data-element="Tab" data-key={key}>
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d={icon}/>
+            </svg>
+            <span data-element="Long">{label}</span>
+            <span data-element="Short">{short}</span>
+          </button>
+        ))}
+      </div>
+      {steps.map(({ key, heading, description, href, link, command, text }) => (
+        <div data-element="Panel" data-key={key}>
+          <div data-element="Layout">
+            <div>
+              <h2 data-element="Heading">{heading}</h2>
+              <p data-element="Summary">{description}</p>
+              <a data-element="Guide" href={href}>{link}<span aria-hidden="true">→</span></a>
+            </div>
+            <figure data-element="Example">
+              <figcaption data-element="Bar">
+                {key !== 'agent' && <span data-element="Prompt">$</span>}
+                {command}
+              </figcaption>
+              <pre data-element="Output">{text.split(/(@acme\/[\w-]+|AGENTS\.md|CLAUDE\.md|\d+ (?:dependencies|rules|skills|docs|packages))/g).map((part, i) =>
+                i % 2 ? <span data-element="Token">{part}</span> : part
+              )}{'\n…'}</pre>
+            </figure>
+          </div>
+        </div>
+      ))}
+    </div>
+  </hp-tabs>
 </HarnessFlow>
+
+<script>
+  import { tabs } from '@uniaria/core/tabs';
+  import { defineElement } from '@uniaria/elements';
+
+  defineElement(tabs, { prefix: 'hp' });
+</script>

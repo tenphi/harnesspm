@@ -1,0 +1,148 @@
+---
+import mark from '../../assets/harnesspm.svg?url';
+
+// Each plane uses a local origin at its center. The side walls are 24 units tall.
+const plates = [
+  { label: 'Tools', y: 354, light: '#7563ff', wire: 'M578 410H493', x: 445, pin: 382 },
+  { label: 'Skills', y: 291, light: '#3e79ff', wire: 'M64 345H130', x: 175, pin: 319 },
+  { label: 'Docs', y: 228, light: '#00caff', wire: 'M580 156H554L478 226', x: 462, pin: 226 },
+  { label: 'Rules', y: 165, light: '#7eedff', wire: 'M70 101H154', x: 201, pin: 128 },
+];
+---
+
+<svg data-element="Art" viewBox="0 0 640 540" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="glass" x2="0.85" y2="1">
+      <stop stop-color="#2089f9"/>
+      <stop offset=".28" stop-color="#122e77"/>
+      <stop offset=".6" stop-color="#081b4c"/>
+      <stop offset=".92" stop-color="#1442ab"/>
+      <stop offset="1" stop-color="#46ceff"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#dfffff"/>
+      <stop offset=".075" stop-color="#32beff"/>
+      <stop offset=".32" stop-color="#508aff"/>
+      <stop offset=".48" stop-color="#67eaff"/>
+      <stop offset=".51" stop-color="#efffff"/>
+      <stop offset=".67" stop-color="#1888ff"/>
+      <stop offset=".87" stop-color="#426aff"/>
+      <stop offset="1" stop-color="#8efaff"/>
+    </linearGradient>
+    <linearGradient id="edges">
+      <stop stop-color="#679aff"/>
+      <stop offset=".025" stop-color="#113289"/>
+      <stop offset=".17" stop-color="#07184b"/>
+      <stop offset=".39" stop-color="#1449b9"/>
+      <stop offset=".48" stop-color="#163c85"/>
+      <stop offset=".5" stop-color="#5a97ff"/>
+      <stop offset=".53" stop-color="#0d275b"/>
+      <stop offset=".8" stop-color="#07143e"/>
+      <stop offset=".97" stop-color="#173a95"/>
+      <stop offset="1" stop-color="#7badff"/>
+    </linearGradient>
+    <linearGradient id="silver" x2=".28" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".55" stop-color="#e0fcff"/>
+      <stop offset="1" stop-color="#68deff"/>
+    </linearGradient>
+    <radialGradient id="bloom">
+      <stop stop-color="#199bff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#2053ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="fade">
+      <stop offset=".38" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="field"><ellipse cx="320" cy="270" rx="434" ry="293" fill="url(#fade)"/></mask>
+    <pattern id="grid" width="72" height="42" patternUnits="userSpaceOnUse">
+      <path d="M0 0 72 42M0 42 72 0" stroke="currentColor" stroke-width=".8"/>
+      <circle cx="36" cy="21" r="1.6" fill="currentColor"/>
+    </pattern>
+    <pattern id="dots" width="12" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r=".75" fill="#caefff"/>
+      <circle cx="9" cy="6.5" r=".75" fill="#caefff"/>
+    </pattern>
+    <filter id="aura" x="-60%" y="-70%" width="220%" height="240%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <filter id="shine" x="-60%" y="-70%" width="220%" height="240%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+    <path id="face" d="M-171-11-20-98Q0-109 20-98L171-11Q190 0 171 11L20 98Q0 109-20 98L-171 11Q-190 0-171-11Z"/>
+    <path id="lip" d="M-180.5 0Q-180.5 5.5-171 11L-20 98Q0 109 20 98L171 11Q180.5 5.5 180.5 0"/>
+    <path id="side" d="M-180.5 0V24Q-180.5 29.5-171 35L-20 122Q0 133 20 122L171 35Q180.5 29.5 180.5 24V0"/>
+    <g id="plane">
+      <use href="#face" fill="currentColor" filter="url(#aura)" opacity=".7"/>
+      <use href="#side" fill="url(#edges)"/>
+      <use href="#lip" y="24" stroke="currentColor" stroke-width="4" filter="url(#shine)"/>
+      <use href="#lip" y="24" stroke="url(#rim)" stroke-width="1.35"/>
+      <use href="#lip" y="19" stroke="currentColor" stroke-opacity=".62"/>
+      <use href="#lip" y="5" stroke="#01082a" stroke-opacity=".72"/>
+      <path d="M-164 27l57 33m191 14 67-39" stroke="currentColor" stroke-dasharray="2 4" stroke-width="5"/>
+      <path d="M-88 71l23 13m97 7 28-16" stroke="#ccfaff" stroke-width="2.5" stroke-linecap="round"/>
+      <use href="#face" fill="url(#glass)" stroke="url(#rim)" stroke-width="2"/>
+      <use href="#face" fill="url(#dots)" opacity=".25"/>
+      <use href="#face" transform="scale(.95)" stroke="currentColor" stroke-opacity=".64"/>
+      <use href="#face" transform="scale(.84)" stroke="currentColor" stroke-width="1.5" stroke-dasharray="32 8 4 3 2 72"/>
+      <use href="#face" transform="scale(.92)" stroke="currentColor" stroke-width="11" filter="url(#aura)"/>
+      <use href="#lip" stroke="url(#rim)" stroke-width="2"/>
+      <path d="M-153 0h8M145 0h8M-5-86h10M-5 86h10" stroke="#d4ffff" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g id="emblem" mask="url(#monogram)">
+      <rect width="64" height="64" fill="currentColor"/>
+    </g>
+    <g id="circuit" stroke="currentColor" stroke-width="1.3">
+      <path d="m0 0-88 51v24l-73 42v17m174-126-88 51v28l-61 35m161-106-86 50v29l-49 28v13m179-95-69 40v28l-108 62M-54-24l-53 31h-40l-73 42m200-64-70 41h-48l-94 54"/>
+      <path d="m32 25-71 41v34l-74 43m162-108-71 41v28l-69 40" stroke-dasharray="4 4"/>
+      <circle cx="-161" cy="138" r="4"/><circle cx="-139" cy="124" r="3"/>
+      <circle cx="-110" cy="139" r="3"/><circle cx="-150" cy="7" r="3"/>
+    </g>
+    <mask id="monogram" mask-type="alpha">
+      <image href={mark} width="64" height="64"/>
+    </mask>
+  </defs>
+
+  <g mask="url(#field)">
+    <path d="M-115-24h870v590h-870Z" fill="url(#grid)" opacity=".8"/>
+    <use href="#circuit" transform="translate(165 339)"/>
+    <use href="#circuit" transform="translate(475 339) scale(-1 1)"/>
+    <use href="#circuit" transform="translate(204 173) scale(1 -1)"/>
+    <use href="#circuit" transform="translate(436 173) scale(-1)"/>
+    <ellipse cx="320" cy="270" rx="343" ry="273" fill="url(#bloom)"/>
+  </g>
+  <g data-element="Trace" fill="currentColor">
+    <path d="M73 221h10m-5-5v10M403 54h10m-5-5v10M568 302h10m-5-5v10M181 458h10m-5-5v10" stroke="currentColor" stroke-width="1.5"/>
+    <circle cx="144" cy="170" r="2"/><circle cx="449" cy="104" r="2.5"/><circle cx="91" cy="286" r="2"/>
+    <circle cx="462" cy="451" r="2"/><circle cx="216" cy="75" r="1.5"/><circle cx="556" cy="233" r="2.5"/>
+  </g>
+  <g transform="translate(320 354)">
+    <use href="#face" y="54" fill="#3541d5" opacity=".35" filter="url(#aura)"/>
+    <use href="#face" y="68" transform="scale(1.13)" stroke="currentColor" stroke-dasharray="3 5"/>
+  </g>
+  {plates.map(({ label, y, light }) => (
+    <g transform={`translate(320 ${y})`} color={light}>
+      <g data-element="Plate" data-layer={label}>
+        <use href="#plane"/>
+        {label === 'Rules' && (
+          <g transform="matrix(1.95 1.12 -1.95 1.12 0 -3) translate(-32 -32)">
+            <use href="#emblem" x="2" y="2" color="#0d47ac"/>
+            <use href="#emblem" x="1" y="1" color="#34bbff"/>
+            <use href="#emblem" color="#13baff" filter="url(#shine)"/>
+            <rect width="64" height="64" fill="url(#silver)" mask="url(#monogram)"/>
+          </g>
+        )}
+      </g>
+    </g>
+  ))}
+  <g data-element="Trace" stroke="currentColor" stroke-linecap="round">
+    {plates.map(({ wire, x, pin }) => (
+      <g>
+        <path d={`${wire}L${x} ${pin}`} stroke-width="1.4"/>
+        <path data-element="Pulse" d={`${wire}L${x} ${pin}`} pathLength="1" stroke-width="3" stroke-dasharray=".1 .9"/>
+        <circle cx={x} cy={pin} r="7" fill="#084aac"/>
+        <circle cx={x} cy={pin} r="3" fill="#e1ffff" stroke="none"/>
+      </g>
+    ))}
+  </g>
+</svg>
