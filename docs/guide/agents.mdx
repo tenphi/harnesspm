@@ -1,11 +1,37 @@
 ---
 title: For AI agents
-description: Where an AI coding agent starts with harnesspm - one command that says what the folder is and what to run next.
+description: Find the instructions for the installed version of harnesspm and check what still needs a person.
+hero: {}
 ---
 
-**In short**
+> **In short**
+>
+> - Start with the generated block in the project’s `AGENTS.md`.
+> - Prefer the installed rules and skills. This site describes the latest release.
+> - Leave trust and approvals to the person who asked you to work.
 
-- Run `npx -y @harnesspm/cli` in the folder the person named. In a project that uses harnesspm, it prints the project's report. Elsewhere, it says what the folder is and which command starts each task. Run that command, and do what it prints.
-- Never give yourself permissions. Trust and `approve` belong to the person: when harnesspm says that a step waits for a person, report it and wait.
-- In a project that uses harnesspm, the managed block in `AGENTS.md` and the skills `harnesspm-import`, `harnesspm-export` and `harnesspm-improve` match the installed version. This site describes the latest one.
-- [llms.txt](https://harnesspm.tenphi.me/llms.txt) lists every page of this site with a Markdown copy, and the [specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/README.md) has every rule behind them.
+## In a configured project
+
+A successful `sync` has already added the lookup commands and package entries. Follow the relevant entries for your task. From another folder, put `-C <dir>` before the command.
+
+| Task | Installed skill |
+| --- | --- |
+| Use a package’s guidance | `harnesspm-import` |
+| Publish guidance in a library | `harnesspm-export` |
+| Trace and change a rule | `harnesspm-improve` |
+
+## If the block is missing
+
+Run the following command in the folder the person named.
+
+```shell
+npx -y @harnesspm/cli
+```
+
+An existing project gets a report. Follow the [sync recovery steps](./setup.md#if-sync-didnt-run) if the outputs are missing or stale. In an unconfigured folder, use the task the CLI suggests for the person’s request.
+
+## When a step needs a person
+
+Report which tools are waiting and what they do. Wait for the person’s decision. Never grant yourself permissions or run `approve` on their behalf. See [trust and safety](./trust.md).
+
+[Browse the Markdown index](https://harnesspm.tenphi.me/llms.txt) or [read the specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/README.md).

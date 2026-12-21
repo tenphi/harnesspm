@@ -1,16 +1,19 @@
 ---
-description: Every field of harnesspm.json, and the per-machine files harnesspm.local.json and ~/.harnesspm/config.json.
+description: Choose settings for your team, one checkout or every repository on your machine.
+hero: {}
 ---
 
-# Configuration reference
+# Configuration
 
-**In short**
-
-- `harnesspm.json` is the project's configuration. It is committed, and every field is optional.
-- `harnesspm.local.json` and `~/.harnesspm/config.json` are per machine. They list added harnesses and can turn telemetry off.
-- Run `npx -y @harnesspm/cli sync` after every change.
+> **In short**
+>
+> - Commit `harnesspm.json` to share settings. Every field is optional.
+> - Keep `harnesspm.local.json` and `~/.harnesspm/config.json` local.
+> - Run `npx -y @harnesspm/cli sync` after changing a setting.
 
 ## `harnesspm.json`
+
+`init` creates this file at the project root. Add only the fields you need. This example shows how an app can adapt package rules, allow specific tools and collect events locally.
 
 ```json
 {
@@ -24,33 +27,33 @@ description: Every field of harnesspm.json, and the per-machine files harnesspm.
 }
 ```
 
-| Field | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `$schema` | string | — | The JSON schema, for editors. |
-| `exclude` | string[] | `[]` | Unit IDs or package names, such as `"@acme/styles"`, to drop, with everything only they extend. |
-| `replace` | object | `{}` | Rule or skill ID → path of a project file, or skill folder, that takes its place. |
-| `patch` | object | `{}` | Rule ID → path of a patch that changes some of its sections. |
-| `trust` | object | `{}` | Package name → `true` (follows upgrades) or `"pin"` (each new version needs `harnesspm approve`). Lets the package's scripts, hooks, MCP servers and allow rules run. A person's `harnesspm approve` asks and writes it. |
-| `implicit` | object | `{}` | Package name → what to use of a dependency without a harness: `{ "skills": true, "docs": "<path>" }`. |
-| `telemetry` | object | off | Events and the handler that gets them. |
+| Field | Type and default | What it controls |
+| --- | --- | --- |
+| `$schema` | String, optional | Enable editor hints and validation. |
+| `exclude` | Array, `[]` | Drop unit IDs or whole packages and anything only they extend. |
+| `replace` | Object, `{}` | Map a rule or skill ID to a file or skill folder in this project. |
+| `patch` | Object, `{}` | Map a rule ID to a [patch file](../change-upstream.md#patch-a-few-sections-of-a-rule). |
+| `trust` | Object, `{}` | Map a package name to `true` or `"pin"`. [Review what each choice enables](../trust.md#trust-a-package). |
+| `implicit` | Object, `{}` | [Use skills or docs](#implicit) from a dependency without a harness. |
+| `telemetry` | Object, off | Choose [events and a handler](#telemetry). |
 
 Paths are relative to the project root. Unknown fields give a warning. The schema ships with the package, at [`schema/harnesspm.schema.json`](https://unpkg.com/@harnesspm/cli/schema/harnesspm.schema.json).
 
 ### `implicit`
 
-| Field | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `skills` | boolean | `false` | `true` links each `skills/<name>/SKILL.md` at the package root, and each `skills/<group>/<name>/SKILL.md` in a group folder. |
-| `docs` | string | — | A folder, or one `.md` or `.mdx` file, in the package, such as `"dist/docs"` or `"README.md"`. |
+| Field | What to set |
+| --- | --- |
+| `skills` | Set to `true` to link skills from `skills/<name>/SKILL.md` and `skills/<group>/<name>/SKILL.md`. Defaults to `false`. |
+| `docs` | Optional path to a folder such as `dist/docs` or a single Markdown or MDX file such as `README.md`. |
 
 A key is a direct dependency, or a package that one brings, such as `@acme/router-core`. A package with a harness ignores its entry. See [Packages without a harness](../use.md#packages-without-a-harness).
 
 ### `telemetry`
 
-| Field | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `events` | `"all"` or string[] | `"all"` | Which of `run`, `mcp`, `sync`, `why`, `help`, `read`, `skill` and `session` to send. |
-| `send` | string or `{ "file": "<path>" }` | required | The handler. A string is a command that gets each event as JSON on stdin. `file` appends one JSON line per event. |
+| Field | What to set |
+| --- | --- |
+| `events` | Defaults to `"all"`. To limit collection, pass an array of [event names](../telemetry.md#events). |
+| `send` | Required. A command string receives JSON on stdin. `{ "file": "<path>" }` appends one JSON line per event. |
 
 The handler is active only after a person's `sync` or `approve` recorded it in the lock. See [Telemetry](../telemetry.md).
 
@@ -87,16 +90,17 @@ Per machine, for every repository. Same fields:
 
 ## Files harnesspm writes
 
-`init` ends with the list of files to commit: the ones in this table that git sees as new or changed.
+Review the `To commit` line from `init`. It lists only files that Git sees as new or changed.
 
-| File | What it holds | Committed | Edit by hand |
-| --- | --- | --- | --- |
-| `harnesspm.json` | The project's configuration, which `init` creates | Yes | Yes |
-| `harnesspm.lock.json` | Every harness package and every unit's hash | Yes | No |
-| The block in `AGENTS.md`, between `BEGIN:harnesspm` and `END:harnesspm` | The commands that reach the harness, then one line for each rule, docs index and tool of each package | Yes | No. Text outside the block is yours. |
-| `@AGENTS.md` in `CLAUDE.md`, at the root and next to each nested `AGENTS.md` that git tracks | The import that makes Claude Code read the block | Yes | The rest of `CLAUDE.md` is yours. |
-| `package.json` and the package manager's lockfile | The dev dependency and the `postinstall` or `prepare` script, which `init` adds | Yes | Yes, but keep the script as `init` wrote it. |
-| `/.harnesspm/` in `.gitignore` | The line that `init` adds, so formatters skip the docs copies | Yes | The rest of `.gitignore` is yours. |
-| Everything else: `.claude/`, `.codex/`, `.agents/skills/`, `CLAUDE.local.md`, `node_modules/.harnesspm/`, the docs copies in `.harnesspm/docs/` and `.rgignore` | Links, settings and copies for each agent on this machine, listed in `.git/info/exclude` | No | No |
+| Commit these files | What to edit |
+| --- | --- |
+| `harnesspm.json` | Set your project preferences here. |
+| `harnesspm.lock.json` | Let `sync` record package versions, integrity data and unit hashes. |
+| `AGENTS.md` | Write project instructions outside the generated block. `sync` maintains the commands, rules, docs and tool entries inside it. |
+| `CLAUDE.md` | Keep the `@AGENTS.md` import. Edit the rest freely. [Nested folders](../monorepos.md#where-outputs-go) can have their own pair of files. |
+| `package.json` and your package manager’s lockfile | Keep the CLI dev dependency and the install script added by `init`. |
+| `.gitignore` | Keep `/.harnesspm/` so formatters skip the local docs. |
+
+**Keep local outputs out of Git.** These include generated settings and links under `.claude/`, `.codex/` and `.agents/skills/`, plus `CLAUDE.local.md`, `node_modules/.harnesspm/`, `.harnesspm/docs/` and `.rgignore`. Run `npx -y @harnesspm/cli doctor` to check that Git ignores the generated files.
 
 The specification's [Outputs chapter](https://github.com/tenphi/harnesspm/blob/main/docs/spec/04-outputs.md) lists every file.

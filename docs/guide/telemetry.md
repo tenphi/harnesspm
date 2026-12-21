@@ -1,14 +1,15 @@
 ---
-description: Turn on opt-in events about how agents and people use your harness, send them to your own handler, and let people opt out.
+description: See which rules, skills and tools your team uses. You control where the events go.
+hero: {}
 ---
 
 # Telemetry
 
-**In short**
-
-- Telemetry is off. A team turns it on in `harnesspm.json` with a handler: a command or a file. harnesspm has no vendor code and sends nothing anywhere else.
-- Events never hold arguments, file contents or prompts. Sending never slows down or fails a command.
-- A person opts out with `DO_NOT_TRACK=1`, or with `"telemetry": false` in `harnesspm.local.json`.
+> **In short**
+>
+> - Telemetry is off by default. Configure a file or a command to receive events.
+> - Events omit command arguments, file contents and prompts.
+> - Set `DO_NOT_TRACK=1` to [opt out](#opt-out) on your machine.
 
 ## Turn it on
 

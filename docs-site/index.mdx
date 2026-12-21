@@ -17,12 +17,12 @@ import whyColorsUsage from './examples/why-colors-usage.txt?raw';
 
 ## Start with your project
 
-Run `npx -y @harnesspm/cli init` once in your project, or [ask your agent to set it up](/guides/setup#ask-your-agent). Then every full install runs `harnesspm sync`. When a library changes its rules, the update comes with the package.
+Run `npx -y @harnesspm/cli init` once in your project, or [ask your agent to set it up](/guides/setup#ask-your-agent). `init` runs `sync` for you. It writes the package instructions into `AGENTS.md` and sets up future installs to refresh them.
 
 <details>
 <summary>What does my agent see?</summary>
 
-A library’s **harness** is the set of rules, docs, skills and tools it ships for coding agents. The short version goes into `AGENTS.md`. Your agent can look up the rest when it needs it.
+A library’s **harness** is the set of rules, docs, skills and tools it ships for coding agents. `sync` adds a short index and the commands to look up the rest. If the index is missing, [check the sync](/guides/setup#if-sync-didnt-run).
 
 The example app uses fictional packages and real CLI output. It installs only `@acme/ui`, which passes on the harnesses of `@acme/colors` and `@acme/styles`.
 

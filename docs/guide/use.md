@@ -1,42 +1,103 @@
 ---
-description: What a project gets from the harness of its dependencies, how upgrades show up in review, and what to run after an install.
+description: Follow one dependency from your package manager to the instructions your agent sees.
+hero: {}
 ---
 
-# Use a package's harness
+# Use a package’s harness
 
-**In short**
-
-- After `npx -y @harnesspm/cli init`, every full install gives your agents the harness of the versions you installed.
-- Your agents read rules and pointers in `AGENTS.md`, and skills, sub-agents and tools in their own folders.
-- Upgrades show up in pull requests as changes to the managed block and the lock. `npx -y @harnesspm/cli diff` shows the text that changed.
-- A dependency without a harness gives its skills and docs only when you list it in `implicit`.
-
-Set the project up first with [Get started](./setup.md).
+> **In short**
+>
+> - Run [setup](./setup.md) once. A full install refreshes the generated files.
+> - Open `AGENTS.md` for the index and use `help` to read a complete rule.
+> - Review package upgrades with `diff` before you merge.
 
 ## Which packages count
 
-harnesspm reads the `dependencies`, `devDependencies` and `optionalDependencies` of your project. Each one that has a `harness/` folder is a harness package. A package also brings the harness of the packages it lists in `extends`. Nothing else reaches you, unless you list a package [without a harness](#packages-without-a-harness): a library's own development tools never do.
+In the example app, `@acme/ui` is a direct dependency. Its manifest lists `@acme/colors` and `@acme/styles` in `extends`. All three contribute instructions, even though the app only installs one directly.
 
-harnesspm only reads files. It never runs code from a package to find its harness.
+harnesspm reads the `dependencies`, `devDependencies` and `optionalDependencies` in your project. It follows `extends` in their harnesses. A library’s development tools stay private to that library. Discovery only reads files.
 
 ## What your agents get
 
-| Unit | How the agent gets it |
-| --- | --- |
-| Always-on rule | One line in the managed block in `AGENTS.md`: its title and section headings. The agent reads the text with `npx -y @harnesspm/cli help <package>`. |
-| File-scoped rule | A pointer line in the block. Claude Code also loads it by itself when it works on a matching file. |
-| On-demand rule | A pointer line with a description. The agent reads it when it is relevant. |
-| Docs | One pointer line to an index of the package's docs, at the installed version. |
-| Skill | A link in `.claude/skills/` and `.agents/skills/`. The agent loads it when it fits the task. |
-| Sub-agent | A file in `.claude/agents/` and `.codex/agents/`. |
-| Script | A tool line in the block, once the package is trusted. `npx -y @harnesspm/cli help <tool>` prints its usage and command. |
-| Hook, MCP server, permission | Entries in each agent's settings, once the package is trusted. |
+When `init` runs `sync`, the project’s `AGENTS.md` gets a managed block. Your agent now has an index of the installed guidance and the commands to look up the details. There’s no need to paste the rules into a prompt.
 
-The block starts with the commands that reach the rest: `help` lists the packages, `help <package>` prints a package's rules, docs, tools, MCP servers, skills and hooks, with your patches applied, and `help <tool>` prints a tool's usage. Every line in the block ends with the unit's ID, such as `acme-colors:rules/usage`. `npx -y @harnesspm/cli why <ID>` finds its source. The [package format](https://github.com/tenphi/harnesspm/blob/main/docs/spec/02-package-format.md#24-unit-kinds) lists every kind.
+For example, when you ask for a button, the entry for `@acme/ui` points to its component rules and docs. You can follow the same path yourself.
+
+```shell
+npx -y @harnesspm/cli help @acme/ui
+```
+
+`help` shows the rules with your project’s patches applied. Each entry has an ID. Use `npx -y @harnesspm/cli why acme-ui:rules/usage` to [trace that rule](./change-upstream.md#find-the-source).
+
+| Unit | Where to find it |
+| --- | --- |
+| Always-on rule | A compact entry in `AGENTS.md` with its title, summary and `help` command. |
+| File-scoped rule | A pointer to the rule and the paths it covers. |
+| On-demand rule | A pointer with a description of when to read it. |
+| Docs | A link to the installed package’s docs index. |
+| Skill | Links in `.claude/skills/` and `.agents/skills/`. |
+| Sub-agent | Files in `.claude/agents/` and `.codex/agents/`. |
+| Script | A tool entry after you trust the package. `help <tool>` shows its usage. |
+| Hook, MCP server or permission | Each agent’s settings, subject to [trust rules](./trust.md#what-needs-trust). |
+
+If the block is missing, [check the sync](./setup.md#if-sync-didnt-run). If one package is missing, check whether it ships a harness.
+
+## Upgrades
+
+After an upgrade, [make sure sync ran](./setup.md#4-keep-it-current) before you review the pull request.
+
+Check `harnesspm.lock.json` first. It records versions, integrity data and a hash for every unit. A change to a script’s body can leave `AGENTS.md` untouched. Here, `@acme/ui` 4.3.0 changed just its `tokens` script.
+
+```diff
+     "@acme/ui": {
+-      "version": "4.2.0",
++      "version": "4.3.0",
+       "plugin": "acme-ui",
+-      "integrity": "sha512-…"
++      "integrity": "sha512-…"
+     },
+ …
+     "acme-ui:scripts/tokens": {
+       "kind": "scripts",
+-      "hash": "54ba39c0298593bc"
++      "hash": "b4f381cc92ff3643"
+```
+
+Run `diff` on the branch to read the changes. This project [trusts](./setup.md#3-turn-on-a-packages-tools) `@acme/ui` across versions, so check the new code before merging.
+
+```text
+$ npx -y @harnesspm/cli diff
+harnesspm diff: merge base with origin/main (…) → this folder
+
+📦 Packages
+  ~ @acme/ui 4.2.0 → 4.3.0
+
+🧩 Units
+  ~ acme-ui:scripts/tokens (@acme/ui 4.2.0 → 4.3.0)
+
+🔐 Trust
+  @acme/ui is trusted, so the changed acme-ui:scripts/tokens runs without a person's approval
+
+📄 @acme/ui 4.2.0 → 4.3.0
+
+diff --git @acme/ui@4.2.0/harness/dev.harnesspm/scripts/tokens.mjs @acme/ui@4.3.0/harness/dev.harnesspm/scripts/tokens.mjs
+index 74ca3ba..3ae767e 100644
+--- @acme/ui@4.2.0/harness/dev.harnesspm/scripts/tokens.mjs
++++ @acme/ui@4.3.0/harness/dev.harnesspm/scripts/tokens.mjs
+@@ -3,3 +3,4 @@ const part = process.argv[2] ?? '';
+ for (const [name, [light, dark]] of Object.entries(tokens)) {
+   if (name.includes(part)) console.log(`${name}  light ${light}  dark ${dark}`);
+ }
++if (!Object.keys(tokens).some((name) => name.includes(part))) console.log(`No token has "${part}" in its name.`);
+```
+
+It compares the lock where your branch meets the default branch with the lock in your folder. It lists the packages and units that changed, then the text diff of each changed rule, skill, docs page and tool, at its path in the package. It downloads the old version as `fetch` does, checks its integrity, and runs none of its code. For a trusted package, it names the changed tools that run without a person's approval. `diff main` or `diff <commit>` compares with another commit. Units of your project's own harness point at `git diff`, which already shows them.
+
+When an upgrade changes a section that your patch replaces or removes, `sync` warns and names the section, because your patch may be out of date.
 
 ## Packages without a harness
 
-Some packages ship skills or docs for agents without a `harness/` folder: skills in a `skills/` folder at the package root, the folder that pnpm and TanStack Intent read, or docs in a folder or a README. harnesspm leaves them out until you list the package in `implicit` in `harnesspm.json`:
+Run `npx -y @harnesspm/cli status` to find dependencies that already ship docs or skills. Check the suggested folders. If a package has useful material but no `harness/`, opt into just the parts you want in `harnesspm.json`.
 
 ```json
 {
@@ -47,15 +108,13 @@ Some packages ship skills or docs for agents without a `harness/` folder: skills
 }
 ```
 
-- `"skills": true` links each `skills/<name>/SKILL.md` of the package, and each `skills/<group>/<name>/SKILL.md` in a group folder, as a harness package's skills are linked.
-- `"docs"` names a folder, or one `.md` or `.mdx` file such as `README.md`, as the package's docs. An `llms.txt` in the folder is its index. The block points at one file directly.
-- Your direct dependencies, and packages they bring, such as `@acme/router-core` under `@acme/router`. Only skills and docs: nothing always on, and nothing that runs. Its skills lose `allowed-tools` and `hooks` until you [trust the package](./trust.md).
-- When a listed skill needs the skills of another package, as TanStack Intent's `requires` says, `sync` warns with the entry that adds them.
-- Unit IDs take the package's name: `@acme/router` is `acme-router`, so its skills are `acme-router:skills/<name>`. `exclude`, `why` and `help` take them, and the block and `status` show `(no harness)`.
-- Two skills can't share a name. A harness's skill keeps it, then the package closer to your project. The other is linked as `<plugin>-<name>`, such as `acme-router-core-auth`, and `why` shows it.
-- A package that ships a harness uses it, and harnesspm ignores its entry with a warning. A skill that pnpm already links gets no second link.
+Run `npx -y @harnesspm/cli sync`. In this example, the agent gets the router’s skills and the charts documentation. The index marks each package with `(no harness)`.
 
-`npx -y @harnesspm/cli status` names the direct dependencies that ship skills and are not listed, with the entry that uses them. One more line names those that ship docs, with the folder and its number of pages: check that they are docs for users before you list one. Every skill adds to the agent's context in each session, so list only the packages you want. The [specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/03-resolution.md#38-implicit-harnesses) has every rule, and the [survey](https://github.com/tenphi/harnesspm/blob/main/docs/research/implicit-harnesses.md) shows what packages ship today.
+- **Skills.** harnesspm looks for `skills/<name>/SKILL.md` and `skills/<group>/<name>/SKILL.md`. It removes `allowed-tools` and `hooks` until you [trust the package](./trust.md). It skips links pnpm already created.
+- **Docs.** Choose a directory or a single Markdown or MDX file. An `llms.txt` in the directory becomes the index. A single file gets a direct link.
+- **Dependencies.** You can also list an indirect dependency such as `@acme/router-core`. If a skill requires other skills, `sync` suggests the missing entry. If the package ships its own harness, that takes precedence.
+
+The package name supplies the ID prefix. For example, `@acme/router` gives `acme-router:skills/<name>`. Use the ID with `why`, `help` or `exclude`. When two skills share a name, a harness’s skill takes priority, then the closer package’s skill. The other gets a prefix such as `acme-router-core-auth`. See the [resolution rules](https://github.com/tenphi/harnesspm/blob/main/docs/spec/03-resolution.md#38-implicit-harnesses) and [package survey](https://github.com/tenphi/harnesspm/blob/main/docs/research/implicit-harnesses).
 
 ## Stable paths
 
@@ -93,59 +152,6 @@ cd ~/work && npx -y @harnesspm/cli sync
 - A job runner that starts in a work folder runs the same command in its checkout step, after the install. Its hooks usually reach a running session at its next tool call, and at the latest at its next start or resume; tools work at once through the block commands.
 - Keep the block near the top of `AGENTS.md`: agents often read only the first lines. `status` warns when the block starts past line 30.
 
-## Upgrades
-
-A full install runs `harnesspm sync` for you. [Keep it current](./setup.md#4-keep-it-current) lists the installs that run no script, and what to run after them.
-
-The pull request shows the change. The lock records each package's version and integrity, and every unit's hash. The block names no versions, so it changes only when a rule, a doc or a tool does. Here `@acme/ui` 4.3.0 changed only its `tokens` script:
-
-```diff
-     "@acme/ui": {
--      "version": "4.2.0",
-+      "version": "4.3.0",
-       "plugin": "acme-ui",
--      "integrity": "sha512-…"
-+      "integrity": "sha512-…"
-     },
- …
-     "acme-ui:scripts/tokens": {
-       "kind": "scripts",
--      "hash": "54ba39c0298593bc"
-+      "hash": "b4f381cc92ff3643"
-```
-
-The lock says which units changed, not how. To read the new text, run `diff` on the branch. This project trusts `@acme/ui`, as in [step 3 of the setup](./setup.md#3-turn-on-a-packages-tools):
-
-```text
-$ npx -y @harnesspm/cli diff
-harnesspm diff: merge base with origin/main (…) → this folder
-
-📦 Packages
-  ~ @acme/ui 4.2.0 → 4.3.0
-
-🧩 Units
-  ~ acme-ui:scripts/tokens (@acme/ui 4.2.0 → 4.3.0)
-
-🔐 Trust
-  @acme/ui is trusted, so the changed acme-ui:scripts/tokens runs without a person's approval
-
-📄 @acme/ui 4.2.0 → 4.3.0
-
-diff --git @acme/ui@4.2.0/harness/dev.harnesspm/scripts/tokens.mjs @acme/ui@4.3.0/harness/dev.harnesspm/scripts/tokens.mjs
-index 74ca3ba..3ae767e 100644
---- @acme/ui@4.2.0/harness/dev.harnesspm/scripts/tokens.mjs
-+++ @acme/ui@4.3.0/harness/dev.harnesspm/scripts/tokens.mjs
-@@ -3,3 +3,4 @@ const part = process.argv[2] ?? '';
- for (const [name, [light, dark]] of Object.entries(tokens)) {
-   if (name.includes(part)) console.log(`${name}  light ${light}  dark ${dark}`);
- }
-+if (!Object.keys(tokens).some((name) => name.includes(part))) console.log(`No token has "${part}" in its name.`);
-```
-
-It compares the lock where your branch meets the default branch with the lock in your folder. It lists the packages and units that changed, then the text diff of each changed rule, skill, docs page and tool, at its path in the package. It downloads the old version as `fetch` does, checks its integrity, and runs none of its code. For a trusted package, it names the changed tools that run without a person's approval. `diff main` or `diff <commit>` compares with another commit. Units of your project's own harness point at `git diff`, which already shows them.
-
-When an upgrade changes a section that your patch replaces or removes, `sync` warns and names the section, because your patch may be out of date.
-
 ## One version per package
 
 The block points at one path per package, so harnesspm uses one version of each package in a repository. A direct dependency wins. Otherwise the copy closest to your project in the `extends` chain wins, then the highest version. harnesspm warns and names the versions. See [one package, several versions](https://github.com/tenphi/harnesspm/blob/main/docs/spec/03-resolution.md#35-one-package-several-versions).
@@ -158,7 +164,7 @@ Always-on text is in every session. The managed block names each rule and tool i
 📏 always-on     Codex 1.7 KiB of 32 KiB · Claude Code 31 lines
 ```
 
-Codex reads `AGENTS.md` files up to 32 KiB by default and cuts off the rest. The report that `status` and `doctor` print warns when `AGENTS.md` comes close to that limit and says when it is over. It also names each harnesspm block that Codex never reaches, such as one after long hand-written text, and say that agents can still get it with `help <package>`. Move that block to the top of the file: `sync` keeps it there. Claude Code's docs advise under about 200 lines per `CLAUDE.md`. Both facts have sources in [agent capabilities](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md). To drop a package or a unit you do not need, see [Change upstream units](./change-upstream.md).
+By default [Codex](https://developers.openai.com/codex/guides/agents-md/) reads up to 32 KiB of combined project instructions. [Claude Code](https://code.claude.com/docs/en/memory) recommends keeping each `CLAUDE.md` under 200 lines. `status` and `doctor` warn if a block is at risk of being cut off. Move the entire block above long hand-written instructions and `sync` will keep it there. You can also [exclude units](./change-upstream.md#replace-or-exclude-a-unit) you don’t use.
 
 ## More
 

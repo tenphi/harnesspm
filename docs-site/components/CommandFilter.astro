@@ -1,0 +1,58 @@
+---
+import { HarnessFilter } from './article.ts';
+---
+
+<template id="command-filter">
+  <HarnessFilter data-not-content="" data-pagefind-ignore="">
+    <hp-text-field>
+      <div data-uni="text-field">
+        <div data-element="Wrapper">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/>
+          </svg>
+          <input data-element="Input" type="search" aria-label="Filter commands" placeholder="Filter commands…" autocomplete="off" spellcheck="false" />
+          <span data-element="Count" role="status"></span>
+        </div>
+      </div>
+    </hp-text-field>
+  </HarnessFilter>
+</template>
+
+<script>
+  import { textField } from '@uniaria/core/text-field';
+  import { defineElement } from '@uniaria/elements';
+
+  defineElement(textField, { prefix: 'hp' });
+
+  // Enhance the Markdown table in place. The complete reference stays
+  // available in search, in the Markdown export and without JavaScript.
+  function enhanceCommands() {
+    const template = document.querySelector<HTMLTemplateElement>('#command-filter');
+    if (!template) return;
+    const table = document.querySelector<HTMLTableElement>('main table');
+    const scroll = table?.closest('[data-element="Scroll"]');
+    if (!table || !scroll) return;
+
+    const field = template.content;
+    const input = field.querySelector('input')!;
+    const count = field.querySelector('[role=status]')!;
+    const rows = Array.from(table.tBodies[0].rows);
+    const filter = () => {
+      const terms = input.value.toLowerCase().trim().split(/\s+/);
+      let matches = 0;
+      for (const row of rows) {
+        const text = row.textContent!.toLowerCase();
+        row.hidden = !terms.every(term => text.includes(term));
+        if (!row.hidden) matches++;
+      }
+      count.textContent = matches ? `${matches} of ${rows.length}` : 'No matches';
+      table.hidden = matches === 0;
+    };
+    scroll.before(field);
+    template.remove();
+    input.addEventListener('input', filter);
+    filter();
+  }
+  enhanceCommands();
+  document.addEventListener('astro:page-load', enhanceCommands);
+</script>

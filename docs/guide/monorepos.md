@@ -1,14 +1,15 @@
 ---
-description: How harnesspm resolves each workspace of a monorepo on its own dependencies, and where it writes the outputs.
+description: Share common instructions at the root and keep package-specific rules close to each workspace.
+hero: {}
 ---
 
 # Monorepos
 
-**In short**
-
-- Nothing to configure. Run `npx -y @harnesspm/cli init` at the root, as in any project.
-- Each workspace gets the harness of its own dependencies. Backend workspaces do not get frontend rules.
-- Shared rules with the same text go into the root `AGENTS.md`. Workspace rules and overrides go in workspace blocks.
+> **In short**
+>
+> - Run [setup](./setup.md) once at the repository root.
+> - Each workspace gets guidance for its own dependencies.
+> - Commit the generated files at the root and in the workspaces.
 
 ## Workspaces
 

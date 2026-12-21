@@ -1,0 +1,7 @@
+---
+import Hero from './Hero.astro';
+import ArticleHeader from './ArticleHeader.astro';
+const { hasSidebar } = Astro.locals.cookbookRoute;
+---
+
+{hasSidebar ? <ArticleHeader /> : <Hero />}

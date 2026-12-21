@@ -1,19 +1,19 @@
 ---
-description: Use the repository's harness and your own added harness in Claude Code cloud sessions.
+description: Prepare a Claude Code cloud environment with the same project rules and tools you use locally.
+hero: {}
 ---
 
 # Cloud sessions
 
-**In short**
-
-- Claude Code cloud sessions are supported. Codex Cloud is not supported yet; Codex on your computer is.
-- The repository's harness appears when the project's install runs `harnesspm sync`. Run the install in the environment's setup script, by absolute path: `cd /home/user/<repo> && npm ci`.
-- A failing setup script stops every new session of the environment. Keep optional steps from failing it.
-- Add your own harness with one command in the setup script of your own environment, or ask the agent to run it. A repository attached during a session needs one more command: `npx -y @harnesspm/cli -C /home/user/<repo> sync`.
+> **In short**
+>
+> - Run the install in the environment setup script, using the clone’s absolute path.
+> - Keep optional steps from failing the script. A failed setup can block new sessions.
+> - Use a personal environment for your [own harness](#your-own-harness).
 
 ## The repository's harness
 
-A cloud session starts from a clean clone. The committed block in `AGENTS.md` is there at once. The per-machine outputs, such as skills, hooks and allow rules, appear when the install runs `harnesspm sync`, as on a laptop.
+harnesspm supports Claude Code cloud sessions. Codex support is local only. A cloud session starts from a clean clone. The committed block in `AGENTS.md` is there at once. The per-machine outputs, such as skills, hooks and allow rules, appear when the install runs `harnesspm sync`, as on a laptop.
 
 Run the install in the environment's setup script:
 

@@ -1,6 +1,10 @@
 ---
 import mark from '../../assets/harnesspm.svg?url';
 
+// Article headers project a page symbol over the two lower layers.
+interface Props { symbol?: string }
+const { symbol } = Astro.props;
+
 // Each plane uses a local origin at its center. The side walls are 24 units tall.
 const plates = [
   { label: 'Tools', y: 354, light: '#7563ff', wire: 'M578 410H493', x: 445, pin: 382 },
@@ -120,7 +124,7 @@ const plates = [
     <use href="#face" y="54" fill="#3541d5" opacity=".35" filter="url(#aura)"/>
     <use href="#face" y="68" transform="scale(1.13)" stroke="currentColor" stroke-dasharray="3 5"/>
   </g>
-  {plates.map(({ label, y, light }) => (
+  {(symbol ? plates.slice(0, 2) : plates).map(({ label, y, light }) => (
     <g transform={`translate(320 ${y})`} color={light}>
       <g data-element="Plate" data-layer={label}>
         <use href="#plane"/>
@@ -135,14 +139,32 @@ const plates = [
       </g>
     </g>
   ))}
-  <g data-element="Trace" stroke="currentColor" stroke-linecap="round">
-    {plates.map(({ wire, x, pin }) => (
-      <g>
-        <path d={`${wire}L${x} ${pin}`} stroke-width="1.4"/>
-        <path data-element="Pulse" d={`${wire}L${x} ${pin}`} pathLength="1" stroke-width="3" stroke-dasharray=".1 .9"/>
-        <circle cx={x} cy={pin} r="7" fill="#084aac"/>
-        <circle cx={x} cy={pin} r="3" fill="#e1ffff" stroke="none"/>
+  {symbol ? (
+    <g>
+      <ellipse cx="320" cy="291" rx="100" ry="38" fill="#33ceff" filter="url(#aura)" opacity=".7"/>
+      <path d="M225 292V140h190v152l-95 54Z" fill="url(#bloom)"/>
+      <g transform="translate(320 159) skewY(-12)">
+        <rect x="-119" y="-89" width="220" height="196" rx="29" fill="url(#edges)" stroke="url(#rim)" stroke-width="4"/>
+        <rect x="-107" y="-82" width="220" height="196" rx="27" fill="url(#glass)" stroke="#77eaff" stroke-width="10" filter="url(#aura)"/>
+        <rect x="-107" y="-82" width="220" height="196" rx="27" fill="url(#glass)" stroke="url(#rim)" stroke-width="4"/>
+        <rect x="-98" y="-73" width="202" height="178" rx="20" fill="url(#dots)" fill-opacity=".26" stroke="#52caff" stroke-width="2"/>
+        <path d="M-98 77V-50Q-98-73-76-73H79Z" fill="#96eaff" opacity=".12"/>
+        <g transform="translate(-69 -56) scale(6)" stroke-linecap="round" stroke-linejoin="round">
+          <path d={symbol} stroke="#27eaff" stroke-width="2.7" filter="url(#shine)"/>
+          <path d={symbol} stroke="url(#silver)" stroke-width="1.85"/>
+        </g>
       </g>
-    ))}
-  </g>
+    </g>
+  ) : (
+    <g data-element="Trace" stroke="currentColor" stroke-linecap="round">
+      {plates.map(({ wire, x, pin }) => (
+        <g>
+          <path d={`${wire}L${x} ${pin}`} stroke-width="1.4"/>
+          <path data-element="Pulse" d={`${wire}L${x} ${pin}`} pathLength="1" stroke-width="3" stroke-dasharray=".1 .9"/>
+          <circle cx={x} cy={pin} r="7" fill="#084aac"/>
+          <circle cx={x} cy={pin} r="3" fill="#e1ffff" stroke="none"/>
+        </g>
+      ))}
+    </g>
+  )}
 </svg>

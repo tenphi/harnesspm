@@ -1,21 +1,19 @@
 ---
-description: Ship rules, docs, skills and tools for agents in your library's npm package. One command starts the harness, then decide what goes in, publish it, tell your users, and pass on the harness of the libraries you build on.
+description: Ship rules, docs and tools in the same npm package as your library.
+hero: {}
 ---
 
-# Share a harness from your library
+# Share a harness
 
-**In short**
-
-- Run `npx -y @harnesspm/cli new rule usage` in your library, or ask your agent to. It starts a `harness/` folder in your npm package, with a `plugin.json` and a Markdown rule, and prints the next steps. harnesspm is only a dev dependency.
-- You decide what every user's agent must always know. Keep that short.
-- List `harness` in the `files` field of `package.json`, run `harnesspm check` at `prepack`, and say in the README that the package ships a harness.
-- Use `extends` to pass on the harness of the libraries you build on, and `patch` to adapt their rules for your users.
-
-This page is for a library's author. To use the harness of your dependencies, see [Get started](./setup.md). To bring your own way of working to every repository, see [Add your own or your team's harness](./add-your-own.md).
+> **In short**
+>
+> - Start with one rule that prevents a common mistake.
+> - Include `harness/` in the published files and run `check` before packing.
+> - Use `extends` to pass on a dependency’s harness and `patch` to adapt it.
 
 ## What you decide
 
-A harness costs your users context, so the choice is yours:
+Start with a mistake you’ve seen in a real project. For example, an agent builds a second button when your design system already has one. Choose the smallest piece of guidance that would prevent it.
 
 - **Always-on rules** are in every session of every user. Keep them to the few things agents get wrong with your library.
 - **Docs and skills** load only when an agent needs them. Put the details there.
@@ -118,7 +116,7 @@ A rule is one Markdown file about one topic, in `harness/dev.harnesspm/rules/`. 
 
 | Frontmatter | The agent sees it |
 | --- | --- |
-| None | Always. The text goes into the block in `AGENTS.md`. |
+| None | Always. `sync` lists its title and section headings in `AGENTS.md`. |
 | `paths` | When it works on matching files, such as `["**/*.tsx"]`. |
 | `description` only | On demand. The block lists it with its description. |
 

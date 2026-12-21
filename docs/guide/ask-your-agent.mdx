@@ -1,15 +1,24 @@
 ---
 title: Ask your agent
-description: Prompts for the common harnesspm tasks, what your agent does with each, and the decisions that stay with you.
+description: Use these prompts to check a project, trace a rule or save a decision for your team.
+hero: {}
 ---
 
-**In short**
+> **In short**
+>
+> - After [setup](./setup.md), `sync` gives your agent the project instructions automatically.
+> - Name harnesspm in each request and replace `@acme/ui` with your package.
+> - You decide which packages to trust and run `approve` yourself.
 
-- These prompts work in a repository where `npx -y @harnesspm/cli init` has run: after [Get started](./setup.md), or in a library after [See what your users get](./share.md#see-what-your-users-get). Your agent then has three skills for harnesspm.
-- Each task below has a prompt, what your agent does, and what you decide.
-- The tasks that start with harnesspm have a one-line prompt in their guides: [Get started](./setup.md), [Share a harness from your library](./share.md) and [Add your own or your team's harness](./add-your-own.md). Each names the command that starts the task, and the command prints the steps.
+## Use the installed docs
 
-The prompts are examples. Use your own words, and your own package names in place of `@acme/ui`. Keep the word harnesspm in each prompt: it tells your agent which tool and which skill to use.
+Ask for the change you want. The package entry added by `sync` already points to the right version. You can also ask to see the reasoning behind a choice.
+
+```text
+Use the harnesspm docs for @acme/ui to choose a button for saving a form. Show me which component you found and where it’s documented.
+```
+
+In the example app, the component rule tells your agent to check the library first. The docs index points to the Button page. [Follow that lookup yourself](./use.md#what-your-agents-get).
 
 ## See what you got, and check the setup
 
@@ -34,20 +43,17 @@ Trust @acme/ui in harnesspm.
 ## Fix a rule that does not fit
 
 ```text
-The contrast rule from @acme/colors is too weak for us:
-we target WCAG AAA. Change it for this project
-with harnesspm.
+Use harnesspm to change the @acme/colors contrast rule to WCAG AAA for this project.
 ```
 
 - **Your agent** finds the rule's source with `npx -y @harnesspm/cli why`, and adds a patch that changes one section and keeps the rest.
-- **You** review the change to `AGENTS.md` in the pull request.
-- When a rule is wrong for everyone, also ask: "Propose this change to the package." See [Change upstream units](./change-upstream.md).
+- **You** review the patch and lock in the pull request. Read [the resulting rule](./change-upstream.md#patch-a-few-sections-of-a-rule) to check the wording.
+- If the rule affects everyone, [propose the change upstream](./change-upstream.md#improve-a-harness-with-an-agent).
 
 ## Remember something
 
 ```text
-Remember this in our harnesspm harness:
-we use Conventional Commits in this repository.
+Remember in our harnesspm rules that we use Conventional Commits in this repository.
 ```
 
 - **Your agent** writes a rule into the project's harness. When the note is about how you work everywhere, it goes into your own harness. Without the word harnesspm, an agent may keep the note in its own memory, where your team never sees it.

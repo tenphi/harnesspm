@@ -1,23 +1,19 @@
 ---
-description: Keep how you or your team work in a harness of your own, with rules, notes, skills and tools, and add it with harnesspm on top of every repository, without a commit there.
+description: Bring personal or team rules, notes and workflows to the repositories you work in.
+hero: {}
 ---
 
-# Add your own or your team's harness
+# Add your own harness
 
-**In short**
-
-- Your own harness is a git repository of rules, notes and skills about how you work. A team's harness is the same thing, owned by a team. Ask your agent to start one, or copy [a complete one](#start-one).
-- You add it once per machine, in your own terminal, with `npx -y @harnesspm/cli add <source>`. It applies on top of every repository on the machine, or of one with `--local`, and nothing from it is committed there.
-- Two things stay with you: adding it, which trusts its tools, and what goes into its always-on rules.
-- `npx -y @harnesspm/cli doctor` checks that your per-machine files stay out of git. After a repository arrives during a session, such as one your agent clones, `npx -y @harnesspm/cli -C <clone> sync` gives it your harness's entry for it ([below](#when-a-repository-arrives-later)).
-
-This page is for your own way of working. To give a project the harness of its dependencies, see [Get started](./setup.md). To ship a harness with a library, see [Share a harness from your library](./share.md).
-
-An **added harness** is an ordinary harness, with a `plugin.json` and units, in a git repository, a folder or an npm package. A team's harness and a person's own harness work the same way. Only their owners differ.
+> **In short**
+>
+> - Keep your harness in a Git repository, a folder or an npm package.
+> - Run `add` once per machine, or use `--local` for just one repository.
+> - Adding a harness trusts its tools. Review the source before you add it.
 
 ## What goes in it
 
-Your harness costs context in every session, in every repository, so the choice is yours. Keep always-on rules to what you would tell every agent, such as your commit style, and put the rest where it loads only when needed:
+Put only instructions you want in every session in an always-on rule. Keep details in docs and repeated tasks in skills. A team can maintain the same folder structure in a shared repository.
 
 | Content | Unit kind | Example |
 | --- | --- | --- |
@@ -31,7 +27,7 @@ To give a harness to everyone who works on a repository, make it a dependency in
 
 ## Ask your agent
 
-Two things stay with you: what goes into the always-on rules, and adding the harness, which trusts its tools. Paste one of these into Claude Code or Codex.
+Choose what belongs in your always-on rules and review the tools before trusting them. Paste the prompt for your situation into Claude Code or Codex.
 
 To add a harness you have, such as your team's:
 
@@ -39,7 +35,7 @@ To add a harness you have, such as your team's:
 Run `npx -y @harnesspm/cli add <source>` and do what it prints.
 ```
 
-Your agent gets the harness's rules and skills at once. Its hook and tools wait until you run `npx -y @harnesspm/cli approve` in your own terminal. `status` lists them until then ([Add one](#add-one)).
+Your agent gets the harness’s rules and skills immediately. Run `npx -y @harnesspm/cli status` to see what’s waiting. To enable the [session hook](#add-one) and grant write access, run `npx -y @harnesspm/cli approve` in your own terminal.
 
 To start a harness of your own, in a new folder:
 
@@ -71,7 +67,7 @@ To start from a complete harness instead, copy [myness-example](https://github.c
 npx -y @harnesspm/cli add github:<owner>/<repo>
 ```
 
-- **You** run it, once per machine. An agent that runs `add` gets the rules and skills, and the tools wait for you.
+- Run this once per machine. If your agent already ran `add`, [review what’s waiting for approval](#ask-your-agent).
 - Adding a harness is your trust decision: its scripts, hooks and MCP servers run as you, in every repository.
 
 | Source | Example | Where it lives |
@@ -98,10 +94,10 @@ Rules from /home/alex/dev/alex-harness, to follow from now on in this session:
 
 ## Scopes and order
 
-| Scope | Command | Recorded in | Applies |
-| --- | --- | --- | --- |
-| User | `add <source>` | `~/.harnesspm/config.json` | In every repository on this machine |
-| Local | `add <source> --local` | `harnesspm.local.json`, excluded from git | In this repository |
+| Scope | Command | Where the choice lives |
+| --- | --- | --- |
+| All repositories | `add <source>` | User settings in `~/.harnesspm/config.json` |
+| One repository | `add <source> --local` | Local settings in `harnesspm.local.json`, excluded from Git |
 
 You can add several harnesses, for example your team's, then your own. They apply in the order you added them: user scope first, then local scope. When two of them ship a skill with the same name, the later one wins.
 
