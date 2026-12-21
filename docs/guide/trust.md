@@ -1,15 +1,15 @@
 ---
-description: What needs trust, how a project trusts a package, why an agent cannot grant itself permissions, and how the lock makes every change reviewable.
+description: Decide which packages can run code and how to review changes after an upgrade.
+hero: {}
 ---
 
 # Trust and safety
 
-**In short**
-
-- Rules, docs, skills and sub-agents are text and need no trust. Scripts, hooks, MCP servers and allow rules do, and so do the keys in skills and sub-agents that run code or skip a prompt.
-- A project trusts a package in `harnesspm.json`. `npx -y @harnesspm/cli approve` in your own terminal asks about each package and writes your answers there. Trust never passes through `extends`.
-- An agent cannot grant itself permissions through harnesspm. New tools from a run the agent started wait for a person, unless a person already reviewed and merged them.
-- `harnesspm.lock.json` and `npx -y @harnesspm/cli sync --check` in CI make every change reviewable.
+> **In short**
+>
+> - Your agent can use rules and docs as soon as `sync` finishes.
+> - Run `approve` yourself to enable package tools. Trust applies to each package separately.
+> - Choose `pin` to review each new version before its tools run.
 
 ## What needs trust
 

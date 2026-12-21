@@ -1,16 +1,15 @@
 ---
-description: The harness/ folder at a glance - layout, manifest fields, unit kinds and IDs, rule frontmatter, scripts, hooks, MCP servers and permissions.
+description: Use the harness folder in your npm package to describe what agents can read and run.
+hero: {}
 ---
 
-# Package format reference
+# Package format
 
-**In short**
-
-- A harness is a `harness/` folder at the package root: an [Agent Plugins 1.0](https://agent-plugins.org/) plugin plus the `dev.harnesspm` extension.
-- Every file is optional except `plugin.json`.
-- Every unit has an ID, `<plugin name>:<kind>/<name>`, which projects use to exclude, replace or patch it.
-
-The specification's chapters on the [package format](https://github.com/tenphi/harnesspm/blob/main/docs/spec/02-package-format.md) and [executables](https://github.com/tenphi/harnesspm/blob/main/docs/spec/05-executables.md), on GitHub, have every rule.
+> **In short**
+>
+> - Start with `harness/plugin.json`. All other files are optional.
+> - Use the [Agent Plugins](https://agent-plugins.org/) manifest and the `dev.harnesspm` extension.
+> - Each unit has an ID for tracing, patching or excluding it.
 
 ## Layout
 
@@ -78,7 +77,7 @@ harness/
 | `patch` | object | Rule ID → a patch that changes some of its sections. |
 | `docs` | string | The docs folder, relative to `harness/`, inside the package. |
 | `skills` | string | The skills folder, relative to `harness/`, inside the package, in place of `harness/skills/`. `"../skills"` keeps the skills in the package-root folder that pnpm links too. |
-| `scripts` | object | Script name → `{ file, description?, usage?, answers?, allow? }`, or `{ bin, args?, … }` with the same other fields. `file` is a path inside `harness/`. `bin` is the name of a command in the `bin` field of the package's own `package.json`, and `args` go before the caller's arguments, such as `["inspect"]`. `usage` is the arguments and options, which `harnesspm help <plugin>:<script>` prints in the run command; `""` when it takes none. `check` warns about a tool without one. `answers` lists exit codes that are results, not failures, such as `[1]` for "found problems". |
+| `scripts` | object | Map each script name to a [script definition](#scripts). |
 | `projects` | object | Git remote → a folder with units for that repository. Read only in added harnesses. |
 
 `harnesspm check` fails on an unknown field, so typos do not ship.
@@ -102,7 +101,7 @@ Commands name scripts and MCP servers as `<plugin>:<name>`: `npx -y @harnesspm/c
 
 | Frontmatter | Activation |
 | --- | --- |
-| None | Always on. The text goes into the managed block. |
+| None | Always on. The project block lists the title and section headings. `help <package>` prints the full rule. |
 | `paths`, with or without `description` | File-scoped. Active when the agent works on matching files. |
 | `description` only | On demand. Listed with its description. |
 
@@ -141,9 +140,15 @@ Review the change like an owner. Do not edit files.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `file` | Yes | Path inside `harness/`, starting with `./`. |
+| `file` | Either `file` or `bin` | Path inside `harness/`, starting with `./`. |
+| `bin` | Either `file` or `bin` | A command in the `bin` field of this package’s `package.json`. |
+| `args` | No | With `bin`, arguments to put before the caller’s, such as `["inspect"]`. |
+| `usage` | No | Arguments and options shown by `help <tool>`. Use `""` when there are none. `check` warns if this field is missing. |
+| `answers` | No | Exit codes that report a result. For example, `[1]` can mean that a lint tool found problems. |
 | `description` | No | Shows the script to agents. Without it, only hooks and MCP servers use it. |
 | `allow` | No | Asks that agents may run it without a prompt, in projects that trust the package. |
+
+See the [script specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/05-executables.md#51-scripts) for examples of both forms.
 
 The runner sets `PLUGIN_ROOT`, `PLUGIN_DATA`, `HARNESSPM_PROJECT_DIR` and `HARNESSPM_AGENT`. It runs `.js`, `.mjs` and `.cjs` files with `node`, `.sh` files with `sh`, and other files directly.
 

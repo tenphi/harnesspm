@@ -1,0 +1,74 @@
+---
+import { HarnessHero } from './hero.ts';
+import Stack from './Stack.astro';
+import Flow from './Flow.astro';
+
+const { title, tagline, actions } = Astro.locals.cookbookRoute.entry.data.hero;
+const split = title.indexOf(' with ');
+const command = 'npx -y @harnesspm/cli init';
+---
+
+<HarnessHero data-not-content="">
+  <div data-element="Copy">
+    <div data-element="Eyebrow">
+      <svg width="26" height="16" viewBox="0 0 26 16" fill="currentColor" aria-hidden="true">
+        <path d="M0 15 7 1h4L4 15Z" opacity=".36"/>
+        <path d="M7 15 14 1h4l-7 14Z" opacity=".68"/>
+        <path d="M14 15 21 1h4l-7 14Z"/>
+      </svg>
+      The harness package manager
+    </div>
+    <h1 data-element="Headline" data-page-title id="_top">{split < 0 ? title : <>{title.slice(0, split)} <span data-element="Highlight">{title.slice(split + 1)}</span></>}</h1>
+    <p data-element="Intro" set:html={tagline} />
+    <div data-element="Actions">
+      <a data-element="Start" href={actions[0].link}>
+        {actions[0].text}
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 10h14m-6-6 6 6-6 6"/>
+        </svg>
+      </a>
+      <hp-button>
+        <button data-uni="button" data-element="Command" type="button" aria-label={`Copy setup command ${command}`}>
+          <span data-element="Prompt" aria-hidden="true">$</span>
+          <code data-element="Script">{command}</code>
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <rect x="7" y="7" width="10" height="11" rx="2"/>
+            <path d="M4.5 13H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v.5"/>
+          </svg>
+        </button>
+        <span data-element="Status" role="status"></span>
+      </hp-button>
+    </div>
+  </div>
+  <Stack />
+</HarnessHero>
+<Flow />
+
+<script>
+  import { button } from '@uniaria/core/button';
+  import { defineElement } from '@uniaria/elements';
+
+  defineElement(button, { prefix: 'hp' });
+
+  function setupCommand() {
+    const control = document.querySelector('hp-button');
+    if (!control || control.hasAttribute('data-ready')) return;
+    control.setAttribute('data-ready', '');
+    const script = control.querySelector('code')!;
+    const status = control.querySelector('[role=status]')!;
+    let timer: number;
+    control.addEventListener('press', async () => {
+      clearTimeout(timer);
+      try {
+        await navigator.clipboard.writeText(script.textContent!);
+        status.textContent = 'Copied!';
+      } catch {
+        window.getSelection()?.selectAllChildren(script);
+        status.textContent = 'Select and copy the command';
+      }
+      timer = window.setTimeout(() => { status.textContent = ''; }, 2500);
+    });
+  }
+  setupCommand();
+  document.addEventListener('astro:page-load', setupCommand);
+</script>

@@ -1,90 +1,86 @@
-/**
- * Styles of the home page's flow diagram (Flow.astro): a library's harness/,
- * the install that runs `harnesspm sync`, and the files agents read.
- *
- * Three steps in a row on wide screens, a column on phones. Parts are named
- * by `data-element` in the markup, so the whole anatomy lives here.
- */
 import { defineComponent } from '@tenphi/cookbook/styling';
 
+// HarnessFlow groups the steps and their CLI or file excerpts. Without JS
+// each step is readable in order, and the tab list stays hidden.
 export const HarnessFlow = defineComponent('HarnessFlow', {
-  as: 'figure',
+  as: 'section',
   styles: {
-    display: 'grid',
-    gridColumns: { '': '1fr', '@md': 'minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.15fr)' },
-    alignItems: 'stretch',
-    gap: { '': '0.5x', '@md': '0' },
-    margin: '3x 0',
-    padding: '0',
-
-    Step: {
-      display: 'grid',
-      alignContent: 'start',
-      gap: '1x',
-      padding: '2x',
-      radius: '$card-radius',
-      border: '1bw solid #border',
-      fill: '#surface-2',
-    },
-    Eyebrow: {
-      preset: 'control-label',
-      color: '#accent-text',
-    },
-    Title: {
-      preset: 'h4',
-      color: '#heading',
-      margin: '0',
-    },
+    border: '1bw solid #border',
+    fill: '#surface',
+    radius: '2.5r',
+    overflow: 'clip',
+    blockMargin: { '': '2x start, 5x end', '@md': '2x start, 8x end' },
     List: {
       display: 'grid',
-      gap: '0.5x',
-      margin: '0',
-      padding: '0',
-      listStyle: 'none',
-      preset: 'small',
-      color: '#text',
+      hide: { '': false, '!:has(hp-tabs:defined)': true },
+      gridColumns: 'repeat(3, 1sf)',
+      blockBorder: '1bw solid #border end',
+      fill: '#surface-2',
     },
-    Item: {
+    Tab: {
       display: 'flex',
-      flexWrap: 'wrap',
-      alignItems: 'baseline',
-      gap: '0 1x',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: { '': '0.75x', '@md': '1.5x' },
+      padding: { '': '2x 0', '@md': '2.75x 1x' },
+      preset: { '': 'small / strong', '@md': 'hp-button' },
+      color: { '': '#text-soft', '@own(hovered)': '#text', '@own(selected)': '#hp-signal' },
+      fill: { '': '#clear', '@own(hovered)': '#surface-3', '@own(selected)': '#hp-blue.06' },
+      border: '0',
+      inlineBorder: { '': null, '@own(!:first-child)': '1bw solid #border start' },
+      radius: '0',
+      shadow: { '': null, '@own(selected)': 'inset 0 -0.375x #hp-blue' },
+      outline: { '': null, '@own(:focus-visible)': '1ow solid #focus / -1ow' },
+      transition: 'fill, color, shadow',
     },
-    Note: {
-      preset: 'small',
-      color: '#text-soft',
+    Long: { hide: { '': true, '@sm': false } },
+    Short: { hide: { '': false, '@sm': true } },
+    Panel: {
+      hide: { '': null, '@own([hidden])': true },
+      outline: { '': null, '@own(:focus-visible)': '1ow solid #focus / -1ow' },
     },
-    Code: {
-      preset: 'inline-code',
-      color: '#text',
-    },
-
-    Link: {
+    Layout: {
       display: 'grid',
-      placeItems: 'center',
-      alignContent: 'center',
-      gap: '0.5x',
-      padding: { '': '0.5x 0', '@md': '0 0.5x' },
+      gridColumns: { '': '1sf', '@md': '0.85sf 1.15sf' },
+      alignItems: 'center',
+      gap: { '': '3x', '@md': 'clamp(4x, 5vw, 9x)' },
+      padding: { '': '2.5x', '@md': 'clamp(3x, 3.2vw, 5.5x)' },
+    },
+    Heading: { preset: { '': 'h3', '@md': 'h2' }, margin: '0', color: '#text', textWrap: 'balance' },
+    Summary: { preset: 'prose', color: '#text-soft', blockMargin: '1.5x start, 2x end' },
+    Guide: {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '1x',
+      textDecoration: { '': 'none', '@own(:hover)': 'underline' },
+      preset: 'hp-button',
+      color: '#hp-signal',
+    },
+    Example: {
+      margin: '0',
+      alignSelf: 'stretch',
+      fill: '#surface-2',
+      radius: '1.5r',
+      border: '1bw solid #border',
+      overflowWrap: 'anywhere',
+      blockSize: { '': 'auto', '@md': 'min 14rem' },
+    },
+    Bar: {
+      display: 'flex',
+      gap: '1x',
+      color: '#text',
+      blockBorder: '1bw solid #border end',
+      padding: '1.75x 2.5x',
+      preset: { '': 'hp-version', '@md': 'hp-code' },
+    },
+    Prompt: { color: '#hp-signal' },
+    Output: {
+      margin: '0',
+      preset: { '': 'hp-version', '@md': 'hp-code' },
+      whiteSpace: 'pre-wrap',
+      padding: '2.5x',
       color: '#text-soft',
     },
-    LinkLabel: {
-      preset: 'small',
-      textAlign: 'center',
-      whiteSpace: 'nowrap',
-    },
-    Arrow: {
-      display: 'block',
-      width: '1.5rem',
-      height: '1.5rem',
-      color: '#accent-text',
-      transform: { '': 'rotate(90deg)', '@md': 'none' },
-    },
-
-    Caption: {
-      gridColumn: '1 / -1',
-      paddingTop: '1.5x',
-      preset: 'small',
-      color: '#text-soft',
-    },
+    Token: { color: '#hp-signal' },
   },
 });

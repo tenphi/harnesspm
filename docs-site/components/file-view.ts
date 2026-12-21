@@ -22,7 +22,7 @@ export const FileView = defineComponent('FileView', {
 
     Bar: {
       display: 'flex',
-      flexWrap: 'wrap',
+      flow: 'wrap',
       alignItems: 'baseline',
       justifyContent: 'space-between',
       gap: '0.5x 2x',
@@ -30,8 +30,7 @@ export const FileView = defineComponent('FileView', {
       border: 'bottom 1bw solid #border',
     },
     Title: {
-      preset: 'inline-code',
-      fontWeight: 600,
+      preset: 'inline-code / strong',
       color: '#heading',
       overflowWrap: 'anywhere',
     },
@@ -53,16 +52,16 @@ export const FileView = defineComponent('FileView', {
     Comment: {
       display: 'block',
       color: '#text-soft',
-      fontStyle: 'italic',
+      preset: 'code / italic',
     },
     Heading: {
       display: 'block',
       color: '#heading',
-      fontWeight: 700,
+      preset: 'code / strong',
     },
     Bullet: {
       display: 'block',
-      paddingLeft: '2ch',
+      inlinePadding: '2ch start',
       textIndent: '-2ch',
     },
     Field: {
@@ -74,26 +73,25 @@ export const FileView = defineComponent('FileView', {
     },
     Text: {
       display: 'block',
-      minBlockSize: '1lh',
+      blockSize: 'min 1lh',
     },
     Cut: {
       display: 'block',
       color: '#text-soft',
     },
     Id: {
-      color: '#accent-text',
-      fontWeight: 600,
+      color: '#hp-signal',
+      preset: 'code / strong',
     },
     Mark: {
       display: 'inline-block',
-      marginLeft: '1x',
+      inlineMargin: '1x start',
       padding: '0 0.75x',
       radius: '1r',
       fill: '#accent-surface-subtle',
-      border: '1bw solid #accent-text',
-      color: '#accent-text',
-      preset: 'small',
-      fontWeight: 600,
+      border: '1bw solid #hp-signal',
+      color: '#hp-signal',
+      preset: 'small / strong',
       textIndent: '0',
       whiteSpace: 'nowrap',
     },

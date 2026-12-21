@@ -1,18 +1,19 @@
 ---
-description: Patch, replace or exclude any unit from a dependency, find where a line came from with why, and let agents improve a harness the owner's way.
+description: Change a rule for your project while keeping the rest of the library’s guidance up to date.
+hero: {}
 ---
 
-# Change upstream units
+# Adapt a package’s rules
 
-**In short**
-
-- `npx -y @harnesspm/cli why <ID>` names a unit's owner and source, and says how to change it.
-- In `harnesspm.json`, a `patch` changes a few sections of a rule, `replace` swaps a whole rule or skill, and `exclude` drops a unit or a package.
-- An agent can make these changes. The harness's owner decides how a change is saved.
+> **In short**
+>
+> - Find the rule’s ID in `AGENTS.md` and trace its source with `why`.
+> - Patch a section, replace a rule or skill, or exclude a unit or package.
+> - Run `sync`, then use `help` to check the result.
 
 ## Find the source
 
-Every line in the managed block ends with a unit ID, such as `acme-colors:rules/usage`. Ask harnesspm about it:
+Suppose your team targets WCAG AAA, but the library’s contrast rule asks for AA. Find the ID at the end of the rule’s entry in `AGENTS.md`. Ask `why` which package owns it and whether another package has already changed it.
 
 ```text
 $ npx -y @harnesspm/cli why acme-colors:rules/usage
@@ -45,7 +46,14 @@ Keep the sections you change and delete the others:
 - Body text needs a contrast ratio of at least 7 against its background. This app targets WCAG AAA.
 ```
 
-Run `npx -y @harnesspm/cli sync`. The block now has your section in place of the package's, and `why` lists your patch after the one from `@acme/ui`:
+Apply the patch and read the resulting rule.
+
+```shell
+npx -y @harnesspm/cli sync
+npx -y @harnesspm/cli help acme-colors:rules/usage
+```
+
+Check that the Contrast section now says 7. The summary in `AGENTS.md` can stay the same when only the body changes. Run `why` again to see your patch after the one from `@acme/ui`.
 
 ```text
 patch       node_modules/@acme/ui/harness/dev.harnesspm/patches/acme-colors-usage.patch.md (from @acme/ui)
@@ -81,11 +89,11 @@ Run `npx -y @harnesspm/cli sync` after each change, and commit `harnesspm.json`,
 
 Changes come from three layers. Higher layers win:
 
-| Layer | Where the change lives | Who sees it |
-| --- | --- | --- |
-| Dependencies | A library's `harness/plugin.json` changes the harness it passes on | Every project that installs the library |
-| Project | `harnesspm.json` | Everyone who works on the repository |
-| Added | An added harness's `plugin.json` | The person who added it |
+| Layer | Who sees your change |
+| --- | --- |
+| Package | A change to a library’s `harness/plugin.json` reaches each project that installs it. |
+| Project | A change to `harnesspm.json` reaches everyone working in that repository. |
+| Added | A change to an added harness’s `plugin.json` reaches the people who added it. |
 
 For one rule, harnesspm takes the original or the highest `replace`, then applies every patch from the layers above it, lowest layer first. See [priority](https://github.com/tenphi/harnesspm/blob/main/docs/spec/03-resolution.md#34-priority).
 
@@ -102,11 +110,11 @@ Every project that installs harnesspm gets the `harnesspm-improve` skill. Tell y
 
 harnesspm does not push or talk to git hosts. The agent uses its own tools, such as the GitHub CLI.
 
-| Owner | Where the source is | How it changes |
-| --- | --- | --- |
-| Dependency | `node_modules`, read-only | A patch, replace or exclude here, or a proposal to the package's repository |
-| Project | Your repository | Edit the file like any other change |
-| Added harness | Its working copy or folder | Edit the file there. harnesspm gives the agent write access to it. |
+| Owner | Where to make the change |
+| --- | --- |
+| Package | Leave `node_modules` alone. Adapt the unit in your project or propose a change in the package’s repository. |
+| Project | Edit the source in this repository. |
+| Added harness | Edit its working copy or folder. harnesspm gives the agent write access there. |
 
 ## More
 

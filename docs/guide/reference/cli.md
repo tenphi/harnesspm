@@ -1,79 +1,91 @@
 ---
-description: Every harnesspm command and option, with exit codes.
+description: Find a command, check its options and see what it changes in your project.
+hero: {}
 ---
 
 # CLI reference
 
-**In short**
+> **In short**
+>
+> - Run `npx -y @harnesspm/cli` for a project report or setup instructions.
+> - Use `--help` for CLI options and `help <package>` for a package’s rules and tools.
+> - Put `-C <dir>` before a command to work in another folder.
 
-- Every task starts with `npx -y @harnesspm/cli`. In a project it prints the project's report; elsewhere, what the folder is and the command for each task. Each command prints the next step.
-- Projects use `init`, `sync`, `status`, `doctor`, `why`, `approve` and `run`. Reviewers use `diff`. Jobs without an install use `fetch`.
-- Authors use `check` and `new`. People use `add`, `remove` and `update` for harnesses on top of the repository's.
-- `npx -y @harnesspm/cli …` works everywhere: in a project that depends on harnesspm, npx runs the installed version, and elsewhere npx downloads it. harnesspm never uses the bare `npx harnesspm …`.
-- From another folder, such as a session above a clone, add `-C <dir>` before the command.
+## Commands
 
-The npm package is `@harnesspm/cli`. The command it installs is `harnesspm`. `npx -y @harnesspm/cli --help` lists every command, and `npx -y @harnesspm/cli <command> --help` shows one, with its options. Inside a project, or with `-C`, `help` lists the project's packages, and `help <package>`, `help <rule ID>` or `help <tool>` prints one in full. The specification's [CLI chapter](https://github.com/tenphi/harnesspm/blob/main/docs/spec/10-cli.md), on GitHub, says exactly what each one does.
+`harnesspm` is the installed command. You can use `npx -y @harnesspm/cli` in its place. It runs the project’s version when available and downloads the CLI otherwise.
+
+| Command | What it does |
+| --- | --- |
+| `harnesspm` | Print a project report or suggest tasks for the current folder. Changes nothing. |
+| `harnesspm init` | [Set up a project](../setup.md). Install the CLI, configure the install script and run the first sync. |
+| `harnesspm sync` | Update `AGENTS.md`, the lock and local agent files. See [when files change](#projects). |
+| `harnesspm sync --check` | Check committed files and pinned versions without writing. Ignores personal harnesses. |
+| `harnesspm sync --write` | Write committed files even in CI. Use this in a job that commits the result. |
+| `harnesspm status` | List packages, context size, local file checks, telemetry and pending approvals. Changes nothing. |
+| `harnesspm doctor` | Print the same report as `status` and exit with `1` if a check fails. |
+| `harnesspm help` | List packages across the project’s workspaces. Outside a project, list CLI commands. |
+| `harnesspm help <package>` | Read the package’s rules with patches applied, docs index, tools, MCP servers, skills and hooks. Accepts an npm or plugin name. |
+| `harnesspm help <rule ID>` | Read one rule in full. |
+| `harnesspm help <tool>` | Show the script’s purpose, usage and run command without running it. |
+| `harnesspm why <ID>` | [Trace a unit](../change-upstream.md#find-the-source) to its owner, source and patches. For scripts, check the command and trust status. |
+| `harnesspm diff [<ref>]` | [Review upgrades](../use.md#upgrades). Compare package versions, units and changed text with a Git ref or the merge base with the default branch. |
+| `harnesspm approve [<package> [--pin]]` | [Review pending tools](../trust.md#trust-a-package) in your own terminal. Apply pending hooks and write access after an agent runs `add`. Naming a package trusts it without a question. `--pin` limits trust to this version. |
+| `harnesspm run [--agent <agent> [--paths <patterns>]] <plugin>:<script> [-- args]` | Run a trusted script at the locked version in the current folder. |
+| `harnesspm fetch` | Download only the locked harness packages for a job without an install. [Check available integrity data](../use.md#stable-paths). Runs no package code. |
+| `harnesspm new <kind> <name>` | [Create a unit](#authors) from a template and add a manifest if needed. |
+| `harnesspm new patch <rule ID>` | Copy the rule’s sections into a patch and register it in the manifest or project configuration. |
+| `harnesspm check [<folder>]` | Validate a harness and its project entries. Warn about possible secrets and missing script usage. |
+| `harnesspm add <source> [--local] [--no-hook]` | [Add a personal or team harness](#people) and print its always-on rules. If your agent runs this, the hook and write access wait for your approval. |
+| `harnesspm remove <source> [--local]` | Remove the harness, its outputs and its write access. Keep the session hook as it is unless you remove the last user harness, which removes the hook too. |
+| `harnesspm update` | Fetch changes to added harnesses. Skip working copies with uncommitted changes or unpushed commits. |
+| `harnesspm mcp [--agent <agent>] <plugin>:<server>` | Start a stdio MCP server for an agent. |
+| `harnesspm track --agent <agent>` | Record an event from a harnesspm telemetry hook. |
 
 ## Projects
 
-| Command | What it does |
-| --- | --- |
-| `harnesspm` | Where every task starts. In a project, its report, as `status` prints it. Elsewhere, what the folder is and its tasks, each with the command that starts it. Writes nothing. |
-| `harnesspm init` | Installs `@harnesspm/cli` as a dev dependency with the project's package manager when the project does not list it, creates `harnesspm.json`, adds `harnesspm sync` to `postinstall` in a private package or to `prepare` otherwise, makes `CLAUDE.md` import `AGENTS.md`, adds `/.harnesspm/` to `.gitignore`, then runs `sync`. The script skips the sync when harnesspm is not installed, as in `npm ci --omit=dev`. Run again, `init` updates a script from an older version. Stops and changes nothing when the install fails, or with Yarn Plug'n'Play. Ends with the tools that wait for a person, the files to commit and the check for CI. |
-| `harnesspm sync` | Resolves the layers and writes every output. Every full install runs it. In a repository without `harnesspm.json`, or without installed dependencies, it writes only the per-machine outputs of added harnesses. With `CI=true`, it writes only per-machine outputs and leaves the committed files to `sync --check`. |
-| `harnesspm sync --check` | Writes nothing and ignores added harnesses. Fails when the block or the lock is out of date, or when a `"pin"` package has an unapproved version. For CI. |
-| `harnesspm sync --write` | Writes the committed files with `CI=true` too, for a job that commits them. |
-| `harnesspm status` | The project's report: packages and versions, changes from added harnesses, always-on size per agent, telemetry, the checks that per-machine files stay out of git and that the outputs are in place, and what waits for a person. Changes nothing. Each problem names its fix. |
-| `harnesspm doctor` | The same report. Exits `1` when a check fails. |
-| `harnesspm why <ID>` | A unit's owner, source, repository and whether it is editable. For a script, also its command and trust. It also finds a unit of your project entries from any folder. |
-| `harnesspm approve [<package> [--pin]]` | The person's step, in their own terminal. Asks about each package whose tools wait for trust and writes the answers to `trust` (`<package>`: trusts that one without a question, `--pin`: as `"pin"`). Then writes what an agent could not grant, such as the hooks and allow rules of a package just trusted, or the hook of an `add` that the agent ran, and approves a `"pin"` package's new version. Refuses agents. Each question waits 60 seconds at most. |
-| `harnesspm diff [<ref>]` | What changed in the harness since `<ref>`, or since where your branch meets the default branch (`origin/HEAD`): package versions, the units added, removed and changed, and the text diff of each unit that a new version changed. It downloads old versions as `fetch` does and runs none of their code. Your project's own units point at `git diff`. Exits `0`. |
-| `harnesspm run [--agent <agent> [--paths <patterns>]] <plugin>:<script> [-- args]` | Runs a script of a trusted package, at the version in the lock, in the current folder. Without an install, it runs the script from the fetched packages, and says what is missing when there are none. |
-| `harnesspm fetch` | Downloads only the harness packages in the lock and checks their integrity. Runs no package code. For jobs that do not install dependencies. |
-| `harnesspm help` | Inside a project, or with `-C`, the project's packages, one line each, across its workspaces. Fetches first when the project has neither an install nor fetched packages. Elsewhere, every command, as `--help` prints. |
-| `harnesspm help <package \| rule ID \| tool>` | A package by its npm or plugin name: its rules in full with the project's patches, docs index, tools with their usage, run command and whether they run without a prompt, MCP servers, skills and hooks. A rule ID: that rule. A tool, `<plugin>:<script>`: its description and its run command with the `usage` in it, without running it. Works without an install, and sends a `help` event when telemetry is on. |
+`init` chooses the package manager from the lockfile. It stops before writing configuration if installation fails or the project uses Yarn Plug’n’Play. Run it again to update an older install script.
+
+After setup, [full installs run sync](../setup.md#4-keep-it-current). Two cases leave committed files alone.
+
+- With `CI=true`, `sync` writes local files only. Follow the install with `sync --check` to catch missing changes and unapproved pinned upgrades.
+- Without `harnesspm.json` or installed dependencies, `sync` only writes local outputs for added harnesses.
 
 ### `-C <dir>`
 
-`harnesspm -C <dir> <command>` acts on the project in `<dir>`, as `git -C` does, such as `npx -y @harnesspm/cli -C work/app run acme-ui:tokens surface`. Every command takes it. `run` keeps the current folder for the script, so file arguments stay valid, and `HARNESSPM_PROJECT_DIR` is the named project.
+Use any command from another folder. For example, inspect the package’s instructions in a sibling project.
 
-The project is the nearest folder with `harnesspm.json`, up to the root of the git repository, else that root. So a clone inside another project is a project of its own, and `npx -y @harnesspm/cli -C <clone> sync` gives a clone that arrived during a session its project entries ([Add your own harness](../add-your-own.md#when-a-repository-arrives-later)).
+```shell
+npx -y @harnesspm/cli -C ../app help @acme/ui
+```
 
-Package managers run `postinstall` and `prepare` on a full install, but not on `npm install <pkg>`, `npm uninstall` or `pnpm add`. Run `npx -y @harnesspm/cli sync` after those.
+The CLI looks for the nearest `harnesspm.json` up to the Git root, falling back to that root. `run` keeps the caller’s working directory so file arguments still resolve. `HARNESSPM_PROJECT_DIR` identifies the target project. See [working from another folder](../use.md#from-another-folder).
 
 ## Authors
 
-| Command | What it does |
-| --- | --- |
-| `harnesspm check [<folder>]` | Validates a harness and its project entries, and warns about files that look like secrets and tools without a `usage`. Run it at `prepack`. |
-| `harnesspm new <kind> <name>` | Writes a unit from a template. `<kind>` is `rule`, `skill`, `agent`, `script`, `hook` or `mcp`. Creates `harness/plugin.json` when the project has none. |
-| `harnesspm new patch <rule ID>` | Writes a patch with a copy of the rule's sections and registers it: in `harness/plugin.json` when the rule reaches the project through its own harness's `extends`, otherwise in `harnesspm.json`. |
+`new` accepts `rule`, `skill`, `agent`, `script`, `hook` and `mcp`. For a [library](../share.md#the-smallest-harness), start with a rule and validate it before publishing.
 
-Both `new` forms take `--to <plugin>` to write into an added harness, and `--to <plugin> --entry` to write into its entry for this repository.
+```shell
+npx -y @harnesspm/cli new rule usage
+npx -y @harnesspm/cli check
+```
+
+`new patch` registers a patch in `harness/plugin.json` when the rule comes through the project harness’s `extends`. Otherwise it updates `harnesspm.json`. Both forms of `new` accept `--to <plugin>` to write to an added harness. Include `--entry` to target its entry for this repository.
 
 ## People
 
-| Command | What it does |
-| --- | --- |
-| `harnesspm add <source> [--local] [--no-hook]` | Adds a harness on top of the repository's: with user scope, or for this repository with `--local`. Installs a `SessionStart` hook unless `--no-hook`, and prints the added always-on rules. Run by an agent, the hook and write access wait for your `approve`. For a harness with project entries, it also prints the step for a repository that arrives later in the session. |
-| `harnesspm remove <source> [--local]` | Removes it and its outputs. It keeps the hook as it is: with the last harness of user scope, the hook goes too. |
-| `harnesspm update` | Fetches new versions of added harnesses and prints what changed. Skips working copies with uncommitted changes or unpushed commits. The `SessionStart` hook runs it, and a fetch that fails there only warns. |
-
-A source is `github:<owner>/<repo>`, `git:<url>`, `npm:<name>` or a folder.
+`add` accepts `github:<owner>/<repo>`, `git:<url>`, `npm:<name>` or a folder path. Use `--local` to scope the harness to one repository and `--no-hook` to skip the `SessionStart` hook. The hook runs `update` and warns if fetching fails. [Review the source before adding it](../add-your-own.md#add-one).
 
 ## For agents and hooks
 
-| Command | What it does |
-| --- | --- |
-| `harnesspm mcp [--agent <agent>] <plugin>:<server>` | Starts a stdio MCP server. Agents call it. |
-| `harnesspm track --agent <agent>` | The command of harnesspm's own telemetry hooks. |
-
-People do not need these.
+Agents use `mcp` to start a server. Telemetry hooks call `track` automatically. Configure [MCP servers](./package-format.md#mcp-servers) and [telemetry](../telemetry.md) in the harness or project.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Success. Pending trust is not an error. |
-| `1` | Error: an invalid harness, a failed check. |
-| `2` | `harnesspm run` refused a script. A hook's call exits `0` instead, and the agent hears the refusal once per session. |
+| `0` | Success. A pending trust decision or a diff can still return success. |
+| `1` | An error, such as an invalid harness or failed check. |
+| `2` | `run` refused a script. For a hook the refusal exits `0` and the agent hears about it once per session. |
+
+Read the [CLI specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/10-cli.md) for the full command contracts.
