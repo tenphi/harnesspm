@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25.2
+
+### Patch Changes
+
+- [#137](https://github.com/tenphi/harnesspm/pull/137) [`5da0d4e`](https://github.com/tenphi/harnesspm/commit/5da0d4e414c70ffc174e802dce21359ddf5c796f) Thanks [@tenphi](https://github.com/tenphi)! - Codex now gets write access to the working copy of an added harness, as Claude Code does: `writable_roots` in harnesspm's block of `~/.codex/config.toml`. When your own `config.toml` has a `[sandbox_workspace_write]` table or uses permission profiles (`default_permissions`), harnesspm leaves it as it is, and `status`, `doctor` and your `sync` say which folders to add there.
+
+- [#133](https://github.com/tenphi/harnesspm/pull/133) [`5e45131`](https://github.com/tenphi/harnesspm/commit/5e4513187cf067566ae423ea2fd37f5ba4207674) Thanks [@tenphi](https://github.com/tenphi)! - See how packages give your agents rules, docs, skills and tools on the new homepage, then get started with one command in the README.
+
+- [#133](https://github.com/tenphi/harnesspm/pull/133) [`9ff2820`](https://github.com/tenphi/harnesspm/commit/9ff2820eb025903766d4e4472f2a1b5adb77fcd6) Thanks [@tenphi](https://github.com/tenphi)! - Find commands in the searchable CLI reference and see how sync keeps your project’s agent instructions current.
+
 ## 0.25.1
 
 ### Patch Changes
