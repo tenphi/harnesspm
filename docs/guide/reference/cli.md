@@ -26,7 +26,7 @@ The npm package is `@harnesspm/cli`. The command it installs is `harnesspm`. `np
 | `harnesspm status` | The project's report: packages and versions, changes from added harnesses, always-on size per agent, telemetry, the checks that per-machine files stay out of git and that the outputs are in place, and what waits for a person. Changes nothing. Each problem names its fix. |
 | `harnesspm doctor` | The same report. Exits `1` when a check fails. |
 | `harnesspm why <ID>` | A unit's owner, source, repository and whether it is editable. For a script, also its command and trust. It also finds a unit of your project entries from any folder. |
-| `harnesspm approve [<package> [--pin]]` | The person's step, in their own terminal. Asks about each package whose tools wait for trust and writes the answers to `trust` (`<package>`: trusts that one without a question, `--pin`: as `"pin"`). Then writes what an agent could not grant, such as the hooks and allow rules of a package just trusted, and approves a `"pin"` package's new version. Refuses agents. Each question waits 60 seconds at most. |
+| `harnesspm approve [<package> [--pin]]` | The person's step, in their own terminal. Asks about each package whose tools wait for trust and writes the answers to `trust` (`<package>`: trusts that one without a question, `--pin`: as `"pin"`). Then writes what an agent could not grant, such as the hooks and allow rules of a package just trusted, or the hook of an `add` that the agent ran, and approves a `"pin"` package's new version. Refuses agents. Each question waits 60 seconds at most. |
 | `harnesspm diff [<ref>]` | What changed in the harness since `<ref>`, or since where your branch meets the default branch (`origin/HEAD`): package versions, the units added, removed and changed, and the text diff of each unit that a new version changed. It downloads old versions as `fetch` does and runs none of their code. Your project's own units point at `git diff`. Exits `0`. |
 | `harnesspm run [--agent <agent> [--paths <patterns>]] <plugin>:<script> [-- args]` | Runs a script of a trusted package, at the version in the lock, in the current folder. Without an install, it runs the script from the fetched packages, and says what is missing when there are none. |
 | `harnesspm fetch` | Downloads only the harness packages in the lock and checks their integrity. Runs no package code. For jobs that do not install dependencies. |
@@ -55,8 +55,8 @@ Both `new` forms take `--to <plugin>` to write into an added harness, and `--to 
 
 | Command | What it does |
 | --- | --- |
-| `harnesspm add <source> [--local] [--no-hook]` | Adds a harness on top of the repository's: with user scope, or for this repository with `--local`. Installs a `SessionStart` hook unless `--no-hook`, and prints the added always-on rules. Run by an agent, for a harness with project entries, it also prints the step for a repository that arrives later in the session. |
-| `harnesspm remove <source> [--local]` | Removes it and its outputs. With the last harness of user scope, the hook goes too. |
+| `harnesspm add <source> [--local] [--no-hook]` | Adds a harness on top of the repository's: with user scope, or for this repository with `--local`. Installs a `SessionStart` hook unless `--no-hook`, and prints the added always-on rules. Run by an agent, the hook and write access wait for your `approve`. For a harness with project entries, it also prints the step for a repository that arrives later in the session. |
+| `harnesspm remove <source> [--local]` | Removes it and its outputs. It keeps the hook as it is: with the last harness of user scope, the hook goes too. |
 | `harnesspm update` | Fetches new versions of added harnesses and prints what changed. Skips working copies with uncommitted changes or unpushed commits. The `SessionStart` hook runs it, and a fetch that fails there only warns. |
 
 A source is `github:<owner>/<repo>`, `git:<url>`, `npm:<name>` or a folder.

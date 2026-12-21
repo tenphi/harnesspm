@@ -249,18 +249,60 @@ test('before the dependencies are installed, sync leaves the committed block alo
   assert.match(read(dir, 'CLAUDE.local.md'), /### X \(andrew:rules\/x\)/);
 });
 
-test('rule 4: when the model runs add, the hook and write access stay pending', () => {
+const MODEL = { AI_AGENT: 'claude-code_2-1-322_agent', CLAUDECODE: '1' };
+const settingsOf = (dir: string, rel: string): Record<string, any> => JSON.parse(fs.readFileSync(home(dir, rel), 'utf8'));
+const sessionHook = (dir: string, rel: string): string => settingsOf(dir, rel).hooks.SessionStart[0].hooks[0].command;
+
+test('rule 4: when the model runs add, the hook and write access wait for a person, and approve writes them', () => {
   const dir = appWithTeamHarness();
   const mine = harness('andrew', { 'dev.harnesspm/rules/workflow.md': '# Workflow\n\nSmall commits.\n' });
-  const result = runWith(dir, { AI_AGENT: 'claude-code_2-1-322_agent', CLAUDECODE: '1' }, 'add', mine);
-  assert.match(result.stdout, /are pending: an agent cannot grant them/);
+  const result = runWith(dir, MODEL, 'add', mine);
+  assert.equal(result.status, 0, result.stderr);
+  // One step for the person, in the same list as the other entries that an agent cannot grant.
+  const waiting = `3 entries that an agent cannot grant (Claude Code hook: harnesspm update at session start; Codex hook: harnesspm update at session start; write access to ${mine}). A person runs \`npx -y @harnesspm/cli approve\` in their own terminal.`;
+  assert.ok(result.stdout.includes(`⏳ Waiting for a person\n  - ${waiting}\n`), result.stdout);
+  assert.doesNotMatch(result.stdout, /same command/);
   assert.ok(!fs.existsSync(home(dir, '.claude/settings.json')));
+  assert.ok(!fs.existsSync(home(dir, '.codex/hooks.json')));
   assert.match(fs.readFileSync(home(dir, '.claude/CLAUDE.md'), 'utf8'), /Small commits/, 'text outputs are written as usual');
-  run(dir, 'add', mine);
-  assert.ok(fs.existsSync(home(dir, '.claude/settings.json')), 'a person running it grants them');
+  // Until a person grants them, status and doctor list them, from the agent's run and from the person's.
+  for (const env of [{}, MODEL]) for (const command of ['status', 'doctor']) assert.ok(runWith(dir, env, command).stdout.includes(`  - ${waiting}\n`), command);
+  assert.ok(runWith(dir, MODEL, 'sync').stdout.includes(waiting), "a model run's sync still holds them");
+
+  const approve = run(dir, 'approve');
+  assert.equal(approve.status, 0, approve.stderr);
+  assert.equal(sessionHook(dir, '.claude/settings.json'), 'npx -y @harnesspm/cli update');
+  assert.equal(sessionHook(dir, '.codex/hooks.json'), 'npx -y @harnesspm/cli update');
+  assert.deepEqual(settingsOf(dir, '.claude/settings.json').permissions.additionalDirectories, [mine]);
+  for (const command of ['status', 'doctor']) assert.doesNotMatch(run(dir, command).stdout, /Waiting for a person/, command);
+
   run(dir, 'remove', mine);
   assert.ok(!fs.existsSync(home(dir, '.claude/settings.json')), 'a settings file with only our entries goes away');
   assert.ok(!fs.existsSync(home(dir, '.codex/hooks.json')));
+});
+
+test('a held --no-hook stays without the hook: a hook run writes only write access, and remove keeps the hook away', () => {
+  const dir = appWithTeamHarness();
+  const mine = harness('andrew', { 'dev.harnesspm/rules/workflow.md': '# Workflow\n\nSmall commits.\n' });
+  const team = harness('team', { 'dev.harnesspm/rules/reviews.md': '# Reviews\n\nTwo approvals.\n' });
+  assert.equal(runWith(dir, MODEL, 'add', mine, '--no-hook').status, 0);
+  assert.ok(runWith(dir, MODEL, 'status').stdout.includes(`  - 1 entry that an agent cannot grant (write access to ${mine}). A person runs`));
+
+  // A hook runs from settings a person wrote, so its run writes what a model run held, as a person's sync does.
+  assert.equal(runWith(dir, { AI_AGENT: 'claude-code_2-1-322_harness' }, 'sync').status, 0);
+  assert.deepEqual(settingsOf(dir, '.claude/settings.json'), { permissions: { additionalDirectories: [mine] } });
+  assert.ok(!fs.existsSync(home(dir, '.codex/hooks.json')));
+  assert.doesNotMatch(run(dir, 'status').stdout, /Waiting for a person/);
+
+  // remove keeps the hook as it is: it never adds one that the person declined.
+  run(dir, 'add', team, '--no-hook');
+  run(dir, 'remove', team);
+  assert.deepEqual(settingsOf(dir, '.claude/settings.json'), { permissions: { additionalDirectories: [mine] } });
+  run(dir, 'add', team, '--no-hook');
+  runWith(dir, MODEL, 'remove', team);
+  assert.doesNotMatch(runWith(dir, MODEL, 'status').stdout, /Waiting for a person/, 'taking write access away waits for no one');
+  run(dir, 'sync');
+  assert.deepEqual(settingsOf(dir, '.claude/settings.json'), { permissions: { additionalDirectories: [mine] } }, "a person's sync takes the removed harness's write access away");
 });
 
 test('remove takes the harness, its outputs, the hook and write access away', () => {

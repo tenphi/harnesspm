@@ -37,7 +37,7 @@ import { describeMembers, localRuleChanges, resolve, resolvePackageDir, rulesFor
 import { demoteHeadings } from './sections.ts';
 import { tryFrontmatter } from './frontmatter.ts';
 import { commandCaller, describeSend, outsideField, readIndex, readTelemetryState, sendEvent, type EventContext } from './telemetry.ts';
-import { migrateSessionHook, userHeld, writeUserOutputs, writeUserSettings, type UserReport } from './user-outputs.ts';
+import { changeUserSettings, heldUserSettings, hookKept, migrateSessionHook, userHeld, writeHeldUserSettings, writeUserOutputs, type UserReport } from './user-outputs.ts';
 import { HarnessError, NPX_ANY, OLD_PACKAGE_NAMES, PACKAGE_NAME, PACKAGE_NAMES, addExclude, agentShell, codexRun, gitExclude, gitExcludeFile, gitIgnoreSource, inCloudSession, insideDir, isDir, isFile, isRecord, readJson, readJsonIfExists, readTextIfExists, relPosix, runner, shellWord, writeIfChanged } from './util.ts';
 import { spawnSync } from 'node:child_process';
 
@@ -233,8 +233,12 @@ function syncProject(cwd: string, out: Output, options: { write?: boolean }): Sy
   }
   if (parentSync) changed.push(...removeGone(projectDir, children), ...writePointer(projectDir));
   if (resolved.team) syncEvent(resolved.team, before, readLock(projectDir), report);
-  if (process.env['CI'] !== 'true') changed.push(...writeUserOutputs(resolved.added, warnings, report));
-  if (process.env['CI'] !== 'true' && !model) changed.push(...migrateSessionHook());
+  if (process.env['CI'] !== 'true') {
+    // The hook and write access that a model run of `add` or `remove` held back: a person's run writes them (spec 7.5).
+    if (model) report.held.push(...heldUserSettings());
+    else changed.push(...migrateSessionHook(), ...writeHeldUserSettings());
+    changed.push(...writeUserOutputs(resolved.added, warnings, report));
+  }
   printWarnings(out, warnings);
   const counts = `${plural(new Set(full.rules.map((r) => r.id)).size, 'rule')}, ${plural(full.skills.length, 'skill')}, ${plural(full.docs.length, 'doc')} from ${plural(full.packages.length, 'package')}`;
   const above = `Sessions that start here get the hooks of ${plural(children.length, 'project')} below: ${children.map((c) => path.basename(c)).join(', ')}`;
@@ -637,27 +641,6 @@ export function init(projectDir: string, out: Output): number {
   return 0;
 }
 
-/** Directories of editable added harnesses, which agents may write to (spec 8.5). */
-function writableDirs(): string[] {
-  const dirs = new Set<string>();
-  for (const spec of readList(configFileFor('user', ''))) {
-    const source = parseSource(spec);
-    if (source.editable) dirs.add(source.dir);
-  }
-  return [...dirs].sort();
-}
-
-/** Writes the hook and write access, unless the agent's model runs harnesspm (spec 6.2, rule 4). */
-function settingsAfterChange(out: Output, hook: boolean): void {
-  if (caller() === 'model') {
-    out.log('⏳ The SessionStart hook and write access to the harness folder are pending: an agent cannot grant them.');
-    out.log(`   ${inCloudSession() ? cloudStep('the same command') : 'Ask the person to run the same command in their own terminal.'}`);
-    return;
-  }
-  const anyUser = readList(configFileFor('user', '')).length > 0;
-  writeUserSettings(hook && anyUser, writableDirs());
-}
-
 function printAddedRules(projectDir: string, spec: string, out: Output): void {
   const warnings: string[] = [];
   const harness = loadAdded(gitExcludeFile(projectDir) ? projectDir : undefined, warnings).find((h) => h.source.spec === spec);
@@ -687,8 +670,9 @@ export function add(cwd: string, spec: string, out: Output, options: { local?: b
     out.log(`Added ${pkg.plugin} (${source.spec}) with ${scope} scope`);
   } else out.log(`${source.spec} is already added with ${scope} scope`);
   if (scope === 'local') addExclude(projectDir, 'harnesspm.local.json');
+  // Before the sync, so that a model run's sync lists the hook and write access under "Waiting for a person" (spec 7.5).
+  changeUserSettings(options.hook !== false);
   sync(projectDir, out, { quiet: true });
-  settingsAfterChange(out, options.hook !== false);
   printAddedRules(projectDir, source.spec, out);
   // The hook applies entries when a session starts, so a repository that the agent clones or attaches later in this
   // session has none yet (spec 7.7). The harness's own units are user-level and reach it already.
@@ -708,8 +692,8 @@ export function remove(cwd: string, spec: string, out: Output, options: { local?
   if (next.length === list.length) throw new HarnessError(`${spec} is not added with ${scope} scope`);
   writeList(file, next);
   out.log(`Removed ${spec} (${scope} scope)`);
+  changeUserSettings(hookKept());
   sync(projectDir, out, { quiet: true });
-  settingsAfterChange(out, true);
   return 0;
 }
 
@@ -859,7 +843,7 @@ function preview(projectDir: string, resolved: Resolved): { plan?: Plan; report:
     const granted = readHookGrant(stateFile);
     if (granted) report.granted = granted;
   }
-  if (process.env['CI'] !== 'true') report.held.push(...userHeld(resolved.added));
+  if (process.env['CI'] !== 'true') report.held.push(...heldUserSettings(), ...userHeld(resolved.added));
   return { ...(plan ? { plan } : {}), report };
 }
 

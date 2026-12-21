@@ -372,9 +372,10 @@ test('in a Claude Code cloud session, held-back entries point to the setup scrip
   assert.ok(sync.stdout.includes(setup("the project's install")), sync.stdout);
   assert.doesNotMatch(sync.stdout, /own terminal/);
 
-  // The setup script does not start in the clone, so the line names the project's folder.
+  // The setup script does not start in the clone, so the line names the project's folder, as the CLI sees it: its real path.
+  const root = fs.realpathSync(dir);
   writeFiles(dir, { 'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: {} }) });
-  const npm = setup(`\`cd ${dir} && npm ci\``);
+  const npm = setup(`\`cd ${root} && npm ci\``);
   assert.ok(runWith(dir, cloud, 'sync').stdout.includes(npm));
   const doctor = runWith(dir, cloud, 'doctor');
   assert.ok(doctor.stdout.includes(npm), doctor.stdout);
@@ -384,7 +385,7 @@ test('in a Claude Code cloud session, held-back entries point to the setup scrip
   fs.rmSync(path.join(dir, 'package-lock.json'));
   writeFiles(dir, { 'yarn.lock': '', 'package.json': JSON.stringify({ ...json(path.join(dir, 'package.json')), packageManager: 'yarn@4.5.3' }) });
   const status = runWith(dir, cloud, 'status').stdout;
-  assert.ok(status.includes(setup(`\`cd ${dir} && corepack enable && COREPACK_NPM_REGISTRY=https://registry.npmjs.org yarn install\``)), status);
+  assert.ok(status.includes(setup(`\`cd ${root} && corepack enable && COREPACK_NPM_REGISTRY=https://registry.npmjs.org yarn install\``)), status);
 });
 
 const git = (dir: string, ...args: string[]): void => {
@@ -427,7 +428,7 @@ test('a model run writes the entries that the default branch records, also on a 
     const settings = json(path.join(dir, '.claude/settings.local.json'));
     assert.ok(settings.hooks.PostToolUse.length > 0, 'the hook is written');
     assert.ok(settings.permissions.allow.includes('mcp__kit-docs'), 'the MCP server is allowed');
-    assert.ok(claudeJson(dir).projects[dir].mcpServers['kit-docs'], 'the MCP server is written');
+    assert.ok(claudeJson(dir).projects[fs.realpathSync(dir)].mcpServers['kit-docs'], 'the MCP server is written');
     for (const command of ['status', 'doctor']) assert.doesNotMatch(runWith(dir, MODEL, command).stdout, /held back|not written yet|cannot grant/);
   }
 });
