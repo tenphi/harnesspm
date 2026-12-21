@@ -305,6 +305,57 @@ test('a held --no-hook stays without the hook: a hook run writes only write acce
   assert.deepEqual(settingsOf(dir, '.claude/settings.json'), { permissions: { additionalDirectories: [mine] } }, "a person's sync takes the removed harness's write access away");
 });
 
+const codexConfig = (dir: string): string => fs.readFileSync(home(dir, '.codex/config.toml'), 'utf8');
+const roots = (dirs: string[]): string => `[sandbox_workspace_write]\nwritable_roots = ${JSON.stringify(dirs).replaceAll('","', '", "')}\n`;
+
+test('Codex gets write access to an added working copy in writable_roots; a model run never adds a folder there', () => {
+  const dir = appWithTeamHarness();
+  const mine = harness('andrew', { 'dev.harnesspm/rules/workflow.md': '# Workflow\n\nSmall commits.\n' });
+  writeFiles(homeOf(dir), { '.codex/config.toml': 'model = "gpt-5"\n' });
+  // A model run holds it back with the rest of the write access, and approve writes it.
+  runWith(dir, MODEL, 'add', mine);
+  assert.equal(codexConfig(dir), 'model = "gpt-5"\n');
+  assert.equal(run(dir, 'approve').status, 0);
+  assert.ok(codexConfig(dir).startsWith(`model = "gpt-5"\n\n# BEGIN harnesspm`), codexConfig(dir));
+  assert.ok(codexConfig(dir).includes(roots([mine])), codexConfig(dir));
+
+  // A model run's sync keeps the folders the block has, and adds none, such as after an upgrade from a version without them.
+  writeFiles(homeOf(dir), { '.codex/config.toml': 'model = "gpt-5"\n' });
+  runWith(dir, MODEL, 'sync');
+  assert.equal(codexConfig(dir), 'model = "gpt-5"\n');
+  run(dir, 'sync');
+  assert.ok(codexConfig(dir).includes(roots([mine])));
+  runWith(dir, MODEL, 'sync');
+  assert.ok(codexConfig(dir).includes(roots([mine])), 'a model run keeps what a person granted');
+
+  run(dir, 'remove', mine);
+  assert.equal(codexConfig(dir), 'model = "gpt-5"\n');
+});
+
+test("where the person's config.toml sets the sandbox itself, harnesspm leaves it and says which folders to add", () => {
+  const cases = [
+    { config: '[sandbox_workspace_write]\nnetwork_access = true\n', step: (d: string) => `has its own [sandbox_workspace_write], so harnesspm adds no writable_roots there, and Codex cannot write to ${d}. Add "${d}" to its writable_roots.` },
+    { config: 'sandbox_workspace_write.network_access = true\n', step: (d: string) => `Add "${d}" to its writable_roots.` },
+    { config: 'default_permissions = "dev"\n\n[permissions.dev.filesystem]\n"~/code" = "write"\n', step: (d: string) => `uses permission profiles (default_permissions), so harnesspm adds no writable_roots there, and Codex cannot write to ${d}. Add "${d}" = "write" to [permissions.dev.filesystem].` },
+    { config: 'default_permissions = ":workspace"\n', step: (d: string) => `Add "${d}" = "write" to the filesystem table of a profile of your own that extends :workspace.` },
+  ];
+  for (const { config, step } of cases) {
+    const dir = appWithTeamHarness();
+    const mine = harness('andrew', { 'dev.harnesspm/rules/workflow.md': '# Workflow\n\nSmall commits.\n' });
+    writeFiles(homeOf(dir), { '.codex/config.toml': config });
+    const added = run(dir, 'add', mine);
+    assert.equal(added.status, 0, added.stderr);
+    assert.ok(added.stderr.includes(step(mine)), added.stderr);
+    assert.equal(codexConfig(dir), config, "the person's file stays as it is");
+    assert.ok(run(dir, 'status').stdout.includes(step(mine)), config);
+    assert.equal(run(dir, 'doctor').status, 0, 'a warning, not a failure');
+    assert.doesNotMatch(runWith(dir, { AI_AGENT: 'claude-code_2-1-322_harness' }, 'sync').stderr, /writable_roots/, 'not at each session start');
+    // Once the person's file names the folder, the warning goes.
+    writeFiles(homeOf(dir), { '.codex/config.toml': `${config}# "${mine}"\n` });
+    assert.doesNotMatch(run(dir, 'status').stdout, /writable_roots/);
+  }
+});
+
 test('remove takes the harness, its outputs, the hook and write access away', () => {
   const dir = appWithTeamHarness();
   writeFiles(homeOf(dir), { '.claude/CLAUDE.md': '# My own notes\n', '.claude/settings.json': JSON.stringify({ permissions: { allow: ['Bash(ls)'], additionalDirectories: ['/opt/mine'] } }) });

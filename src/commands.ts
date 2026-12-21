@@ -37,7 +37,7 @@ import { describeMembers, localRuleChanges, resolve, resolvePackageDir, rulesFor
 import { demoteHeadings } from './sections.ts';
 import { tryFrontmatter } from './frontmatter.ts';
 import { commandCaller, describeSend, outsideField, readIndex, readTelemetryState, sendEvent, type EventContext } from './telemetry.ts';
-import { changeUserSettings, heldUserSettings, hookKept, migrateSessionHook, userHeld, writeHeldUserSettings, writeUserOutputs, type UserReport } from './user-outputs.ts';
+import { changeUserSettings, codexWriteAccessStep, heldUserSettings, hookKept, migrateSessionHook, userHeld, writeHeldUserSettings, writeUserOutputs, type UserReport } from './user-outputs.ts';
 import { HarnessError, NPX_ANY, OLD_PACKAGE_NAMES, PACKAGE_NAME, PACKAGE_NAMES, addExclude, agentShell, codexRun, gitExclude, gitExcludeFile, gitIgnoreSource, inCloudSession, insideDir, isDir, isFile, isRecord, readJson, readJsonIfExists, readTextIfExists, relPosix, runner, shellWord, writeIfChanged } from './util.ts';
 import { spawnSync } from 'node:child_process';
 
@@ -238,6 +238,9 @@ function syncProject(cwd: string, out: Output, options: { write?: boolean }): Sy
     if (model) report.held.push(...heldUserSettings());
     else changed.push(...migrateSessionHook(), ...writeHeldUserSettings());
     changed.push(...writeUserOutputs(resolved.added, warnings, report));
+    // Only the person's own config.toml can give Codex write access then (spec 8.5). Not at each Claude Code session start.
+    const codex = caller() === 'person' ? codexWriteAccessStep() : undefined;
+    if (codex !== undefined) warnings.push(codex);
   }
   printWarnings(out, warnings);
   const counts = `${plural(new Set(full.rules.map((r) => r.id)).size, 'rule')}, ${plural(full.skills.length, 'skill')}, ${plural(full.docs.length, 'doc')} from ${plural(full.packages.length, 'package')}`;
@@ -955,6 +958,8 @@ function report(cwd: string, out: Output): number {
   for (const warning of addedWarnings) own.push({ level: 'fail', text: warning });
   if (added.length > 0) own.push({ level: 'ok', text: `Added: ${added.map(describeAdded).join(' · ')}` });
   else if (addedWarnings.length === 0) own.push({ level: 'info', text: `No harness added yet. Add one with \`${NPX_ANY} add <source>\`.` });
+  const codex = process.env['CI'] === 'true' ? undefined : codexWriteAccessStep();
+  if (codex !== undefined) own.push({ level: 'warn', text: codex });
   groups.push(['➕ Harnesses of your own', own]);
 
   // Outputs are in place.

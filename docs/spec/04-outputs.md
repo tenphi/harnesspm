@@ -81,7 +81,7 @@ These go to the agents' user-level folders, so they work in every repository, in
 | Sub-agents | Generated in `~/.claude/agents/` | Generated in `~/.codex/agents/` |
 | Hooks, permissions | Entries in `~/.claude/settings.json` | `~/.codex/hooks.json`, `~/.codex/rules/harnesspm.rules` |
 | MCP servers | User scope: `mcpServers` in `~/.claude.json` | `[mcp_servers.<id>]` in a managed block at the end of `~/.codex/config.toml` |
-| Write access to the working copies of added harnesses | `permissions.additionalDirectories` | `sandbox_workspace_write.writable_roots` |
+| Write access to the working copies of added harnesses | `permissions.additionalDirectories` | `[sandbox_workspace_write]` with `writable_roots` in the managed block of `~/.codex/config.toml`, unless the rest of the file sets the sandbox ([8.5](08-improving.md#85-access)) |
 | The hook that applies added harnesses in each repository ([07-added.md](07-added.md#75-applying-in-every-repository)) | `SessionStart` entry in `~/.claude/settings.json` | `SessionStart` entry in `~/.codex/hooks.json` |
 
 ## 4.5 Monorepos

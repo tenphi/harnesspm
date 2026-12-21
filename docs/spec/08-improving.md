@@ -75,6 +75,13 @@ For a dependency, the proposal goes to the package's `repository`, following tha
 | Project | As for any file in the project. |
 | Added harness | harnesspm adds the working copy to the agent's writable folders: `permissions.additionalDirectories` for Claude Code, `sandbox_workspace_write.writable_roots` for Codex. |
 
+For Codex, harnesspm writes a `[sandbox_workspace_write]` table with `writable_roots` in its managed block at the end of `~/.codex/config.toml` ([4.4](04-outputs.md#44-outputs-of-added-harnesses-user-scope)). The rest of the file is the person's, and two cases leave the sandbox to them:
+
+- **It has its own `sandbox_workspace_write` table.** TOML allows a table only once, so a second one would make the file invalid.
+- **It uses permission profiles (`default_permissions`).** Codex says not to combine them with `[sandbox_workspace_write]` ([research](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md#configuration-hooks-rules-mcp)).
+
+Then harnesspm adds nothing there. `status`, `doctor` and a person's `sync` name the folders and where they go: `writable_roots` in the person's table, or `"<folder>" = "write"` in their profile's `filesystem` table. The warning goes once the file names each folder. Like the hook, write access waits for a person when the agent's model runs `add` ([7.5](07-added.md#75-applying-in-every-repository)), and a model run never adds a folder to `writable_roots`.
+
 ## 8.6 Checks before saving
 
 1. Run `npx -y @harnesspm/cli check <harness folder>`. It validates the harness and warns about files that look like secrets.

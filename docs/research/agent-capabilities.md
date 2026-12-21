@@ -210,6 +210,7 @@ How an agent finds docs that the block does not point it to ([spec 4.3, note 8](
 | Command rules are `.rules` files with `prefix_rule(pattern=[…], decision="allow" \| "prompt" \| "forbidden")` in `<repo>/.codex/rules/` (trusted projects) and `~/.codex/rules/`. Experimental. | ✅ | [rules](https://learn.chatgpt.com/docs/agent-configuration/rules) |
 | MCP servers are `[mcp_servers.<id>]` tables. | ✅ | [config reference](https://learn.chatgpt.com/docs/config-file/config-reference) |
 | `sandbox_workspace_write.writable_roots` adds writable folders. | ✅ | [config reference](https://learn.chatgpt.com/docs/config-file/config-reference) |
+| Permission profiles replace the older sandbox settings: `default_permissions` names a profile, and a `[permissions.<name>.filesystem]` table grants a folder with `"<path>" = "write"`. Built-in profiles start with `:`, such as `:workspace`, and a profile can extend one. The reference says not to combine `default_permissions` with `sandbox_mode` or `[sandbox_workspace_write]`. When `sandbox_mode` is set in any loaded config file, by `--sandbox` or by the selected profile, Codex uses the older settings instead of `default_permissions`. | ✅ | [config reference](https://learn.chatgpt.com/docs/config-file/config-reference), [permissions](https://learn.chatgpt.com/docs/permissions) |
 
 ### Skills, plugins, memory
 
