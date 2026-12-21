@@ -1,73 +1,60 @@
-# harnesspm
+# [![harnesspm — Ship context with your code.](https://raw.githubusercontent.com/tenphi/harnesspm/main/assets/harnesspm-banner.jpg)](https://harnesspm.tenphi.me/)
 
-**Harness management for npm packages.**
+**harnesspm gives Claude Code and Codex the rules, docs, skills and tools your npm dependencies ship. The guidance matches the versions you install.**
 
-A **harness** is everything a coding agent needs to use a library well: rules, docs, skills, sub-agents, scripts, hooks, MCP servers and permissions. A library ships it in its npm package. harnesspm gives it to Claude Code and Codex on every install, for the version you installed.
+Ask your agent to add a Save button. It can find the existing `Button` in your design system, check which props your version supports and follow the library’s styling rules. You don’t have to paste the same docs into every chat.
 
-📚 Docs: **[harnesspm.tenphi.me](https://harnesspm.tenphi.me)**. One guide for people and their agents, and a reference.
-
-## How it works
-
-| Flow | Who | What they do |
-| --- | --- | --- |
-| 📤 **Share** | A library | Adds a `harness/` folder to its npm package. It can pass on the harness of the libraries it builds on (`extends`). |
-| 📥 **Use** | A project | `npx -y @harnesspm/cli init`. After every install, Claude Code and Codex see the harness of the installed versions. |
-| ➕ **Add on top** | A person | `npx -y @harnesspm/cli add github:me/harness`. A team's or their own workflow, context and tools apply on top, without changing the project's repository. |
-| 🛠️ **Improve** | An agent | `npx -y @harnesspm/cli why <unit>` finds the source. The agent edits it and saves the change the way the owner's rules say, by default with a pull request. |
-
-```
-dependencies (harness/ in node_modules, through extends)
-      ▼
-project      (harnesspm.json, the project's own harness/)          → AGENTS.md block + harnesspm.lock.json, committed
-      ▼
-added        (harnesses you add: your team's, your own)       → per-machine files, never committed
-```
+[Docs](https://harnesspm.tenphi.me/) · [CLI reference](https://harnesspm.tenphi.me/reference/cli/) · [Examples](https://harnesspm.tenphi.me/#in-real-projects) · [npm](https://www.npmjs.com/package/@harnesspm/cli)
 
 ## Quick start
 
-Every task starts with one command. In any folder, it says what the folder is and names the command for each task:
+Run this once in your project root.
 
-```bash
-npx -y @harnesspm/cli
-```
-
-In a project:
-
-```bash
+```sh
 npx -y @harnesspm/cli init
 ```
 
-`init` installs harnesspm as a dev dependency, creates `harnesspm.json` and runs `harnesspm sync` after every full install. Commit what it lists. Or ask your agent: "Run `npx -y @harnesspm/cli init` in this project and do what it prints." [Get started](https://harnesspm.tenphi.me/guides/setup/) has every step.
+Or ask your agent to handle setup.
 
-In a library, to share its harness:
-
-```bash
-npx -y @harnesspm/cli new rule usage
+```text
+Run `npx -y @harnesspm/cli init` in this project and do what it prints.
 ```
 
-It prints the next steps: `check`, and what goes into `package.json` to publish the harness. [Share a harness from your library](https://harnesspm.tenphi.me/guides/share/) has every step. To add your own or your team's harness on top of every repository on your machine:
+**Your agent can use the rules, docs and skills right away.** `init` installs the CLI as a dev dependency and runs `sync`. It adds the package index and lookup commands to `AGENTS.md` and makes `CLAUDE.md` import it. Future full installs refresh the files automatically.
 
-```bash
-npx -y @harnesspm/cli add github:<owner>/<repo>
-```
+Review and commit the files in the report. Scripts, hooks and MCP servers stay off until you [trust their package](https://harnesspm.tenphi.me/guides/trust/). To review pending tools, run `npx -y @harnesspm/cli approve` in your own terminal.
 
-To see how agents use the harness, a team can turn on telemetry in `harnesspm.json`. It is off by default, sends events only to the team's own handler (a command or a file), and never sends arguments or file contents. See [chapter 14](docs/spec/14-telemetry.md).
+Requires Node.js 20+ and npm, pnpm, Yarn 1 or Yarn 4 with the `node-modules` linker. [Full setup guide](https://harnesspm.tenphi.me/guides/setup/)
 
-`npx -y @harnesspm/cli --help` lists every command, and `npx -y @harnesspm/cli <command> --help` shows one. [CHANGELOG.md](CHANGELOG.md) lists the changes.
+## What changes when you install a package?
 
-## Requirements
+A **harness** is the guidance and tools a library ships for coding agents in its `harness/` folder. A library can also pass on the harnesses of packages it builds on.
 
-- **Node.js** 20 or later.
-- **Package managers:** npm, pnpm, Yarn 1 and Yarn 4 (node-modules linker).
-- **Agents:** Claude Code and Codex. Other agents that read `AGENTS.md` and `.agents/skills` get the portable parts.
+The [example app](https://harnesspm.tenphi.me/#how-it-works) has one direct dependency, `@acme/ui`. That package brings three harnesses.
 
-## Learn more
+| Package | What your agent can do |
+| --- | --- |
+| `@acme/ui` | Look up existing components before writing a new one. |
+| `@acme/styles` | Follow the styling rules for the file it’s editing. |
+| `@acme/colors` | Find the color rules and, with approval, check contrast. |
 
-- 📚 [The docs site](https://harnesspm.tenphi.me): a guide for each task, with prompts for your agent, and a reference.
-- 📐 [The specification](docs/spec/README.md): every format, rule and command. Each chapter opens with a short summary. It ships in the npm package, so agents read the version you installed.
-- 🔬 [The research notes](docs/research/): the sources behind every statement about the agents.
-- 🧩 [Projects that ship a harness](https://harnesspm.tenphi.me/#in-real-projects), as working examples.
+**Upgrades are reviewable.** When a dependency changes, `harnesspm.lock.json` records which rules, skills and tools changed. Run `npx -y @harnesspm/cli diff` on the upgrade branch to read the changes before merging.
 
-## Name
+If a dependency ships docs or skills without a harness, you can [use them directly](https://harnesspm.tenphi.me/guides/use/#packages-without-a-harness).
 
-**harnesspm** stands for *harness package manager*, in the line of npm and pnpm. It is written in lowercase. The npm package is `@harnesspm/cli` (`@tenphi/harnesspm` up to 0.16), and the command is `harnesspm`. The extension namespace is `dev.harnesspm`.
+## Make it yours
+
+| I want to… | Start here |
+| --- | --- |
+| See what my agent gets | Run `npx -y @harnesspm/cli` for a [project report](https://harnesspm.tenphi.me/guides/setup/#5-check-the-setup). |
+| Find out why a rule applies | Run `npx -y @harnesspm/cli why <ID>` with the ID from `AGENTS.md`. [Patch just the section you need](https://harnesspm.tenphi.me/guides/change-upstream/). |
+| Ship instructions with my library | Run `npx -y @harnesspm/cli new rule usage` in the library to [create a manifest and your first rule](https://harnesspm.tenphi.me/guides/share/). |
+| Bring my workflow to every repository | [Add a personal or team harness](https://harnesspm.tenphi.me/guides/add-your-own/) once per machine. Its files stay out of project commits. |
+
+[Telemetry](https://harnesspm.tenphi.me/guides/telemetry/) is off by default. If your team enables it, events go only to your own handler and omit arguments, prompts and file contents.
+
+## Project resources
+
+harnesspm stands for *harness package manager*. The npm package is `@harnesspm/cli` and the installed command is `harnesspm`.
+
+[Specification](https://github.com/tenphi/harnesspm/blob/main/docs/spec/README.md) · [Agent support and sources](https://github.com/tenphi/harnesspm/blob/main/docs/research/agent-capabilities.md) · [Changelog](https://github.com/tenphi/harnesspm/blob/main/CHANGELOG.md) · [MIT license](https://github.com/tenphi/harnesspm/blob/main/LICENSE)
