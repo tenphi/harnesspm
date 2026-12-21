@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.1
+
+### Patch Changes
+
+- [#134](https://github.com/tenphi/harnesspm/pull/134) [`bbbdd80`](https://github.com/tenphi/harnesspm/commit/bbbdd80a553ba534c91b6828f7ab0399ab3cec24) Thanks [@tenphi](https://github.com/tenphi)! - When an agent runs `add` or `remove`, the `SessionStart` hook and write access now wait for a person like every other entry an agent cannot grant: `sync`, `status` and `doctor` list them under "Waiting for a person", and `approve` writes them. Before, `approve` left the hook out and `status` said "Ready". `remove` also keeps a hook you declined with `--no-hook` away.
+
+- [#134](https://github.com/tenphi/harnesspm/pull/134) [`612b198`](https://github.com/tenphi/harnesspm/commit/612b198f0ca17295dbe75e62bda7640a9d2c7c9b) Thanks [@tenphi](https://github.com/tenphi)! - `sync` moves a link to a folder, such as a skill link, to its new target on Node.js 24.7.0 too. There, it failed with `EEXIST` and left the old link in place.
+
 ## 0.25.0
 
 ### Minor Changes
