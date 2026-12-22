@@ -39,6 +39,10 @@ export const HarnessHero = defineComponent('HarnessHero', {
         '@dark': 'linear-gradient(106deg, #hp-ice, #hp-blue 85%)',
       },
       backgroundClip: 'text',
+      // The line height is tight, so the tail of "y" hangs below the box and gets no gradient.
+      // The padding makes the box reach it. The margin keeps the layout in place.
+      blockPadding: '0.15em end',
+      blockMargin: '-0.15em end',
     },
     Intro: {
       preset: 'hp-intro',
